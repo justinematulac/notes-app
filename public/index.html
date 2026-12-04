@@ -1,0 +1,2313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notes</title>
+<style>
+  :root {
+    --bg:#f7f7f5; --panel:#ffffff; --text:#1f2328; --muted:#6b7280;
+    --border:#e5e7eb; --accent:#4f46e5; --accent-soft:#eef2ff; --danger:#dc2626; --code:#f1f1ef;
+    --shadow: 0 1px 2px rgba(0,0,0,.06), 0 4px 14px rgba(0,0,0,.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg:#121316; --panel:#1a1c20; --text:#e8e9ec; --muted:#9aa0aa;
+      --border:#2a2d33; --accent:#818cf8; --accent-soft:#23263a; --danger:#f87171; --code:#24262b;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg:#121316; --panel:#1a1c20; --text:#e8e9ec; --muted:#9aa0aa;
+    --border:#2a2d33; --accent:#818cf8; --accent-soft:#23263a; --danger:#f87171; --code:#24262b;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text);
+  }
+  input, textarea, button { font: inherit; color: inherit; }
+  .hidden { display: none !important; }
+
+  /* ===== Layout ===== */
+  .app { display: grid; grid-template-columns: 340px 1fr; height: 100%; }
+  .sidebar {
+    background: var(--panel); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .main { display: flex; flex-direction: column; min-height: 0; }
+
+  /* ===== Sidebar header ===== */
+  .side-head { padding: 18px 16px 10px; display: flex; flex-direction: column; gap: 10px; }
+  .head-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .side-head h1 { font-size: 22px; letter-spacing: -.02em; margin: 0; }
+  .row { display: flex; gap: 8px; }
+  .search {
+    flex: 1; min-width: 0; padding: 10px 14px; border-radius: 12px;
+    border: 1px solid var(--border); background: var(--bg); outline: none;
+  }
+  .search:focus { border-color: var(--accent); }
+
+  /* ===== Buttons ===== */
+  .btn {
+    padding: 8px 12px; font-size: 14px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--panel); cursor: pointer;
+    transition: background .15s, border-color .15s, transform .05s;
+  }
+  .btn:hover { background: var(--accent-soft); }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 1px 2px rgba(79,70,229,.35); }
+  .btn.primary:hover { opacity: .9; }
+  .btn.danger { color: var(--danger); }
+  .btn.on { background: var(--accent-soft); border-color: var(--accent); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+  /* ===== Tabs (segmented switch) ===== */
+  .tabs {
+    display: flex; gap: 3px; margin: 0 16px 10px; padding: 3px;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 12px;
+  }
+  .tab {
+    flex: 1; padding: 7px; border: 0; border-radius: 9px;
+    background: transparent; color: var(--muted); cursor: pointer;
+  }
+  .tab.active { background: var(--panel); color: var(--text); font-weight: 600; box-shadow: var(--shadow); }
+
+  /* ===== Tags, trash bar, select bar ===== */
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 10px; }
+  .chip {
+    padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border);
+    background: transparent; cursor: pointer; font-size: 13px;
+  }
+  .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .trash-bar { padding: 0 16px 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .trash-note { font-size: 12px; color: var(--muted); }
+  .sel-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 10px; }
+  .sel-bar .btn { padding: 6px 10px; font-size: 13px; }
+
+  /* ===== Note list ===== */
+  .list { flex: 1; overflow-y: auto; padding: 0 10px 14px; min-height: 0; }
+  .item {
+    position: relative; display: block; width: 100%; text-align: left;
+    padding: 12px 42px 12px 14px; margin-bottom: 6px;
+    border: 1px solid var(--border); background: var(--panel); border-radius: 12px; cursor: pointer;
+    transition: background .15s, border-color .15s;
+  }
+  .item:hover { background: var(--bg); }
+  .item.active, .item.selected { background: var(--accent-soft); border-color: var(--accent); }
+  .item-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item-preview { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item-meta { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .item-del {
+    position: absolute; top: 10px; right: 10px; width: 28px; height: 28px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 8px; font-size: 14px; cursor: pointer;
+    opacity: 0; transition: opacity .15s, background .15s;
+  }
+  .item:hover .item-del, .item:focus-within .item-del { opacity: 1; }
+  .item-del:hover { background: rgba(220,38,38,.14); }
+  @media (hover: none) { .item-del { opacity: .7; } }
+  .none { color: var(--muted); text-align: center; padding: 24px 8px; }
+
+  /* ===== Editor ===== */
+  .editor { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .toolbar {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    padding: 12px 24px; background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  .toolbar .btn { padding: 6px 12px; font-size: 13px; }
+  .status { margin-right: auto; color: var(--muted); font-size: 13px; }
+  .title, .tags-input, .content, .preview, .fmt-bar {
+    width: 100%; max-width: 780px; margin-left: auto; margin-right: auto;
+    padding-left: 28px; padding-right: 28px;
+  }
+  .title {
+    border: 0; outline: none; background: transparent;
+    font-size: 32px; font-weight: 700; letter-spacing: -.02em;
+    padding-top: 24px; padding-bottom: 6px;
+  }
+  .tags-input {
+    border: 0; outline: none; background: transparent;
+    font-size: 14px; color: var(--muted); padding-top: 0; padding-bottom: 10px;
+  }
+
+  /* ===== Formatting bar ===== */
+  .fmt-bar {
+    display: flex; align-items: center; gap: 4px; overflow-x: auto;
+    padding-top: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--border);
+  }
+  .fmt-btn {
+    padding: 4px 10px; font-size: 13px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--panel); cursor: pointer;
+    white-space: nowrap; flex-shrink: 0;
+  }
+  .fmt-btn:hover { background: var(--accent-soft); border-color: var(--accent); }
+  .fmt-btn:active { transform: scale(.96); }
+
+  .fmt-btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .content, .preview {
+    flex: 1; overflow-y: auto; outline: none; background: transparent;
+    font-size: 16px; line-height: 1.7; padding-top: 10px; padding-bottom: 24px;
+    word-break: break-word;
+  }
+  .content:empty::before { content: attr(data-placeholder); color: var(--muted); pointer-events: none; }
+  .content h1, .content h2, .content h3,
+  .preview h1, .preview h2, .preview h3 { margin: 16px 0 8px; line-height: 1.3; }
+  .content p, .preview p { margin: 0 0 10px; }
+  .content ul, .content ol, .preview ul, .preview ol { margin: 0 0 10px; padding-left: 24px; }
+  .content code, .preview code { background: var(--code); padding: 2px 6px; border-radius: 6px; font-size: 14px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .content pre, .preview pre { background: var(--code); padding: 12px; border-radius: 10px; overflow-x: auto; }
+  .content pre code, .preview pre code { background: transparent; padding: 0; }
+  .content blockquote, .preview blockquote { margin: 0 0 10px; padding-left: 12px; border-left: 3px solid var(--accent); color: var(--muted); }
+  .content a, .preview a { color: var(--accent); }
+  .content hr, .preview hr { border: 0; border-top: 1px solid var(--border); margin: 16px 0; }
+  .count {
+    color: var(--muted); font-size: 12px; text-align: right;
+    padding: 8px 24px; border-top: 1px solid var(--border); background: var(--panel);
+  }
+  .empty { margin: auto; color: var(--muted); text-align: center; padding: 20px; }
+  .back-btn { display: none; }
+
+  /* ===== Tablet ===== */
+  @media (min-width: 721px) and (max-width: 1024px) {
+    .app { grid-template-columns: 280px 1fr; }
+    .toolbar { padding: 10px 16px; }
+  }
+
+  /* ===== Phone: one screen at a time (list first, editor on tap) ===== */
+  @media (max-width: 720px) {
+    .app { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr); height: 100vh; height: 100dvh; }
+    .sidebar { border-right: 0; }
+    .main { display: none; }
+    body.show-editor .sidebar { display: none; }
+    body.show-editor .main { display: flex; }
+    .back-btn { display: inline-block; }
+    .btn { padding: 10px 14px; }
+    .toolbar { padding: 10px 12px; }
+    .title { font-size: 24px; padding: 18px 16px 6px; }
+    .tags-input, .content, .preview, .fmt-bar { padding-left: 16px; padding-right: 16px; }
+    .count { padding: 6px 16px; }
+    .list { padding-bottom: 90px; }
+    input, textarea { font-size: 16px; }
+    #newBtn {
+      position: fixed; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+      z-index: 5; border-radius: 999px; padding: 14px 22px; font-size: 15px;
+      box-shadow: 0 6px 18px rgba(79,70,229,.45);
+    }
+  }
+
+  /* ===== Tasks, images, audio, video, docs ===== */
+  .extras { width: 100%; max-width: 780px; margin: 0 auto; padding: 0 28px 8px; max-height: 45vh; overflow-y: auto; }
+  .task { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+  .task input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); flex-shrink: 0; }
+  .task-text { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; padding: 4px 0; border-bottom: 1px solid transparent; }
+  .task-text:focus { border-bottom-color: var(--border); }
+  .task.done .task-text { text-decoration: line-through; color: var(--muted); }
+  .task-del { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 4px 8px; border-radius: 8px; }
+  .task-del:hover { background: rgba(220,38,38,.14); color: var(--danger); }
+  .task-add { display: flex; gap: 8px; margin-top: 4px; }
+  .task-add input { flex: 1; min-width: 0; padding: 8px 12px; border: 1px dashed var(--border); border-radius: 10px; background: transparent; outline: none; }
+  .task-add input:focus { border-color: var(--accent); }
+  .task-progress { color: var(--muted); font-size: 12px; margin: 6px 0 10px; }
+  .attach-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; margin: 8px 0; }
+  .att { position: relative; border: 1px solid var(--border); border-radius: 12px; padding: 8px; background: var(--panel); }
+  .att.audio, .att.video, .att.doc { grid-column: 1 / -1; }
+  .att img { display: block; width: 100%; max-height: 180px; object-fit: cover; border-radius: 8px; cursor: zoom-in; }
+  .att audio { width: 100%; }
+  .att video { display: block; width: 100%; max-height: 300px; border-radius: 8px; background: #000; }
+  .att-doc { display: flex; align-items: center; gap: 8px; padding: 6px 32px 4px 2px; text-decoration: none; color: var(--text); font-weight: 500; word-break: break-word; }
+  .att-doc:hover { color: var(--accent); }
+  .att-name { font-size: 12px; color: var(--muted); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 30px; }
+  .att-del { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; border: 0; border-radius: 50%; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; }
+  .attach-bar { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0 10px; }
+  .extras.locked .task-add, .extras.locked .attach-bar, .extras.locked .att-del { display: none; }
+  @media (max-width: 720px) { .extras { padding: 0 16px 8px; } }
+
+  /* ===== Polish: toast, sort, empty states, task tools ===== */
+  .toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 300; display: flex; align-items: center; gap: 14px; background: #1f2328; color: #fff; padding: 12px 16px; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.3); max-width: calc(100% - 32px); }
+  .toast button { background: transparent; border: 0; color: #a5b4fc; font-weight: 600; cursor: pointer; padding: 4px 8px; }
+  .sort-bar { display: flex; align-items: center; gap: 8px; padding: 0 16px 10px; color: var(--muted); font-size: 13px; }
+  .sort-bar select { flex: 1; min-width: 0; padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text); font: inherit; font-size: 13px; }
+  .empty-state { text-align: center; padding: 40px 20px; color: var(--muted); }
+  .empty-icon { font-size: 40px; margin-bottom: 8px; }
+  .empty-title { font-size: 16px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+  .empty-text { font-size: 13px; margin-bottom: 14px; }
+  .task-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .task-meta .btn { padding: 4px 10px; font-size: 12px; }
+  .task-del:disabled { opacity: .3; cursor: default; }
+  .task-del:disabled:hover { background: transparent; color: var(--muted); }
+  .task-note { color: var(--muted); font-size: 13px; padding: 6px 0; }
+  @media (max-width: 720px) {
+    .toast { bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
+    .sort-bar select { font-size: 16px; }
+  }
+
+  /* ===== Long-press to rearrange ===== */
+  .item { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .item.dragging { z-index: 20; border-color: var(--accent); box-shadow: 0 10px 28px rgba(0,0,0,.28); opacity: .96; cursor: grabbing; }
+  body.dragging-list, body.dragging-list * { cursor: grabbing; }
+
+  /* ===== Modals, Auth Screen & Image Viewer ===== */
+  .modal-backdrop { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .modal-card { width: 100%; max-width: 380px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 20px; box-shadow: 0 12px 32px rgba(0,0,0,.3); display: flex; flex-direction: column; gap: 10px; }
+  .modal-card h2 { margin: 0 0 2px; font-size: 18px; }
+  .modal-card h3 { margin: 6px 0 0; font-size: 15px; }
+  .modal-card p { margin: 0 0 6px; font-size: 13px; color: var(--muted); }
+  .modal-card hr { border: 0; border-top: 1px solid var(--border); margin: 6px 0; width: 100%; }
+  .modal-input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); outline: none; }
+  .modal-input:focus { border-color: var(--accent); }
+  .modal-err { color: var(--danger); font-size: 13px; min-height: 18px; }
+  .link-btn { background: transparent; border: 0; color: var(--accent); cursor: pointer; font-size: 13px; padding: 4px 0; text-align: center; }
+  .link-btn:hover { text-decoration: underline; }
+  .lock-screen { position: fixed; inset: 0; z-index: 200; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .img-viewer { position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,.92); display: flex; flex-direction: column; color: #fff; }
+  .img-viewer-bar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: rgba(0,0,0,.5); }
+  .img-viewer-name { margin-right: auto; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .img-viewer-bar .btn { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.2); color: #fff; padding: 6px 10px; }
+  .img-viewer-stage { flex: 1; overflow: hidden; display: flex; align-items: center; justify-content: center; touch-action: none; user-select: none; }
+  .img-viewer-stage img { max-width: 92vw; max-height: 84vh; object-fit: contain; transform-origin: center center; transition: transform .05s linear; cursor: grab; }
+  .img-viewer-stage img.dragging { cursor: grabbing; transition: none; }
+</style>
+</head>
+<body>
+<div id="authScreen" class="lock-screen hidden">
+  <form id="loginForm" class="modal-card">
+    <h2>🔒 Notes</h2>
+    <p>Log in to open your notes.</p>
+    <input id="loginUser" class="modal-input" type="text" placeholder="Username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30" required>
+    <input id="loginPass" class="modal-input" type="password" placeholder="Password" autocomplete="current-password" maxlength="100" required>
+    <div id="loginErr" class="modal-err"></div>
+    <button class="btn primary" type="submit">Log in</button>
+    <button id="toSignupBtn" class="btn" type="button">Sign up</button>
+    <button id="toRecoverBtn" class="link-btn" type="button">Forgot password?</button>
+  </form>
+ 
+  <form id="signupForm" class="modal-card hidden">
+    <h2>Create account</h2>
+    <p>Your recovery PIN resets your password if you forget it. Choose one you will remember. It must differ from your password.</p>
+    <input id="signupUser" class="modal-input" type="text" placeholder="Username (3–30: letters, numbers, . _ -)" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30" required>
+    <input id="signupPass" class="modal-input" type="password" placeholder="Password (min 8 chars)" autocomplete="new-password" maxlength="100" required>
+    <input id="signupPassCfm" class="modal-input" type="password" placeholder="Confirm password" autocomplete="new-password" maxlength="100" required>
+    <input id="signupRec" class="modal-input" type="password" placeholder="Your own recovery PIN (min 12 chars)" autocomplete="off" maxlength="100" required>
+    <input id="signupRecCfm" class="modal-input" type="password" placeholder="Confirm recovery PIN" autocomplete="off" maxlength="100" required>
+    <div id="signupErr" class="modal-err"></div>
+    <button class="btn primary" type="submit">Sign up</button>
+    <button id="signupToLoginBtn" class="link-btn" type="button">← Back to log in</button>
+  </form>
+
+  <form id="recoverForm" class="modal-card hidden">
+    <h2>Reset password</h2>
+    <p>Enter your username, your recovery PIN, and choose a new password.</p>
+    <input id="recUser" class="modal-input" type="text" placeholder="Username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30" required>
+    <input id="recCodeInput" class="modal-input" type="password" placeholder="Recovery PIN" autocomplete="off" maxlength="100" required>
+    <input id="recNewPass" class="modal-input" type="password" placeholder="New password (min 8 chars)" autocomplete="new-password" maxlength="100" required>
+    <input id="recNewPassCfm" class="modal-input" type="password" placeholder="Confirm new password" autocomplete="new-password" maxlength="100" required>
+    <div id="recErr" class="modal-err"></div>
+    <button class="btn primary" type="submit">Reset password &amp; log in</button>
+    <button id="recoverToLoginBtn" class="link-btn" type="button">← Back to log in</button>
+  </form>
+</div>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="side-head">
+      <div class="head-top">
+        <h1>Notes</h1>
+        <div class="row">
+          <button id="accountBtn" class="btn" type="button" title="Account">👤</button>
+          <button id="backupBtn" class="btn" type="button" title="Backup &amp; restore">💾</button>
+          <button id="themeBtn" class="btn" type="button" title="Toggle dark / light">🌓</button>
+        </div>
+      </div>
+      <div class="row">
+        <input id="search" class="search" type="search" placeholder="Search notes, tags, tasks…" autocomplete="off">
+        <button id="newBtn" class="btn primary" type="button">+ New</button>
+      </div>
+    </div>
+    <div class="tabs">
+      <button id="tabNotes" class="tab active" type="button">Notes</button>
+      <button id="tabTrash" class="tab" type="button">Trash</button>
+    </div>
+    <div id="chips" class="chips"></div>
+    <div id="trashBar" class="trash-bar hidden">
+      <button id="emptyTrashBtn" class="btn danger" type="button">Empty trash</button>
+      <span class="trash-note">Auto-deleted after 30 days</span>
+    </div>
+    <div class="sort-bar">
+      <label for="sortSel">Sort</label>
+      <select id="sortSel">
+        <option value="updated_desc">Newest edited</option>
+        <option value="updated_asc">Oldest edited</option>
+        <option value="created_desc">Newest created</option>
+        <option value="title_asc">Title A–Z</option>
+        <option value="title_desc">Title Z–A</option>
+        <option value="manual">Manual (hold &amp; drag)</option>
+      </select>
+    </div>
+    <div class="sel-bar">
+      <button id="selectBtn" class="btn" type="button">Select</button>
+      <button id="selAllBtn" class="btn hidden" type="button">Select all</button>
+      <button id="bulkRestoreBtn" class="btn hidden" type="button">Restore</button>
+      <button id="bulkDelBtn" class="btn danger hidden" type="button">Delete (0)</button>
+    </div>
+    <div id="list" class="list"></div>
+  </aside>
+
+  <main class="main">
+    <div id="empty" class="empty">
+      <div class="empty-icon">📝</div>
+      <div class="empty-title">Pick a note to start</div>
+      <div class="empty-text">Choose a note from the list, or create a new one.</div>
+    </div>
+    <section id="editor" class="editor hidden">
+      <div class="toolbar">
+        <button id="backBtn" class="btn back-btn" type="button">← Back</button>
+        <span id="status" class="status"></span>
+        <button id="previewBtn" class="btn" type="button" title="Toggle Preview (Ctrl/Cmd+P)">Preview</button>
+        <button id="exportBtn" class="btn" type="button">Export</button>
+        <button id="pinBtn" class="btn" type="button">Pin</button>
+        <button id="trashBtn" class="btn danger" type="button">Delete</button>
+        <button id="restoreBtn" class="btn hidden" type="button">Restore</button>
+        <button id="purgeBtn" class="btn danger hidden" type="button">Delete forever</button>
+      </div>
+      <input id="title" class="title" type="text" placeholder="Title" maxlength="200">
+      <input id="tags" class="tags-input" type="text" placeholder="Add tags (separate with commas)" maxlength="300">
+      <div id="extras" class="extras">
+        <div id="taskList"></div>
+        <div class="task-add">
+          <input id="taskInput" type="text" placeholder="Add a task, press Enter" maxlength="300">
+          <button id="taskAddBtn" class="btn" type="button">Add</button>
+        </div>
+        <div class="task-meta">
+          <span id="taskProgress" class="task-progress"></span>
+          <button id="hideDoneBtn" class="btn" type="button">Hide completed</button>
+        </div>
+        <div id="attachList" class="attach-list"></div>
+        <div class="attach-bar">
+          <button id="addImgBtn" class="btn" type="button">🖼 Image</button>
+          <button id="addAudioBtn" class="btn" type="button">🎵 Audio</button>
+          <button id="recBtn" class="btn" type="button">🎙 Record</button>
+          <button id="addVideoBtn" class="btn" type="button">🎬 Video</button>
+          <button id="addDocBtn" class="btn" type="button">📄 Document</button>
+          <input id="imgFile" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
+          <input id="audioFile" type="file" accept="audio/*" multiple hidden>
+          <input id="videoFile" type="file" accept="video/mp4,video/webm,video/quicktime,video/ogg,.mp4,.webm,.mov,.ogv,.mkv" multiple hidden>
+          <input id="docFile" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple hidden>
+        </div>
+      </div>
+      <div id="fmtBar" class="fmt-bar">
+        <button class="fmt-btn" type="button" data-fmt="h1" title="Heading 1">H1</button>
+        <button class="fmt-btn" type="button" data-fmt="h2" title="Heading 2">H2</button>
+        <button class="fmt-btn" type="button" data-fmt="bold" title="Bold (Ctrl/Cmd+B)"><strong>B</strong></button>
+        <button class="fmt-btn" type="button" data-fmt="italic" title="Italic (Ctrl/Cmd+I)"><em>I</em></button>
+        <button class="fmt-btn" type="button" data-fmt="code" title="Code"><code>&lt;/&gt;</code></button>
+        <button class="fmt-btn" type="button" data-fmt="link" title="Link">🔗 Link</button>
+        <button class="fmt-btn" type="button" data-fmt="list" title="Bullet list">• List</button>
+        <button class="fmt-btn" type="button" data-fmt="quote" title="Quote">&gt; Quote</button>
+      </div>
+      <div id="content" class="content" contenteditable="true" data-placeholder="Start writing…"></div>
+      <div id="preview" class="preview hidden"></div>
+      <div id="count" class="count"></div>
+    </section>
+  </main>
+</div>
+
+<div id="backupModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+  <div class="modal-card">
+    <h2>Backup &amp; Restore</h2>
+    <p>Download all your notes and attachments as a JSON file, or import a saved backup.</p>
+    <button id="downloadBackupBtn" class="btn primary" type="button">⬇ Download backup</button>
+    <button id="importBackupBtn" class="btn" type="button">⬆ Import backup</button>
+    <button id="closeBackupBtn" class="btn" type="button">Close</button>
+    <input id="restoreFile" type="file" accept=".json,application/json" hidden>
+  </div>
+</div>
+
+<div id="accountModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+  <div class="modal-card">
+    <h2>Account</h2>
+    <p id="accountDesc"></p>
+    <input id="acctCurPass" class="modal-input" type="password" placeholder="Current password (needed for changes)" autocomplete="current-password" maxlength="100">
+    <hr>
+    <h3>Change password</h3>
+    <input id="acctNewPass" class="modal-input" type="password" placeholder="New password (min 8 chars)" autocomplete="new-password" maxlength="100">
+    <input id="acctNewPassCfm" class="modal-input" type="password" placeholder="Confirm new password" autocomplete="new-password" maxlength="100">
+    <button id="savePassBtn" class="btn primary" type="button">Change password</button>
+    <hr>
+    <h3>Change recovery PIN</h3>
+    <input id="acctRec" class="modal-input" type="password" placeholder="New recovery PIN (min 12 chars)" autocomplete="off" maxlength="100">
+    <input id="acctRecCfm" class="modal-input" type="password" placeholder="Confirm recovery PIN" autocomplete="off" maxlength="100">
+    <button id="saveRecBtn" class="btn primary" type="button">Change recovery PIN</button>
+    <div id="acctErr" class="modal-err"></div>
+    <hr>
+    <button id="logoutBtn" class="btn danger" type="button">Log out</button>
+    <button id="closeAccountBtn" class="btn" type="button">Close</button>
+  </div>
+</div>
+
+<div id="imgModal" class="img-viewer hidden" role="dialog" aria-modal="true">
+  <div class="img-viewer-bar">
+    <span id="imgModalName" class="img-viewer-name"></span>
+    <button id="zoomOutBtn" class="btn" type="button" title="Zoom out">−</button>
+    <span id="zoomPct">100%</span>
+    <button id="zoomInBtn" class="btn" type="button" title="Zoom in">+</button>
+    <button id="zoomResetBtn" class="btn" type="button">Reset</button>
+    <button id="imgCloseBtn" class="btn" type="button" aria-label="Close viewer">✕</button>
+  </div>
+  <div id="imgStage" class="img-viewer-stage">
+    <img id="imgModalImg" alt="">
+  </div>
+</div>
+
+<script>
+  // ---------- theme (applied right away) ----------
+  try {
+    const saved = localStorage.getItem('theme');
+    if (saved) document.documentElement.dataset.theme = saved;
+  } catch (_) {}
+
+  const $ = (s) => document.querySelector(s);
+  const els = {
+    list: $('#list'), search: $('#search'), newBtn: $('#newBtn'), chips: $('#chips'),
+    tabNotes: $('#tabNotes'), tabTrash: $('#tabTrash'), trashBar: $('#trashBar'),
+    emptyTrashBtn: $('#emptyTrashBtn'), themeBtn: $('#themeBtn'),
+    selectBtn: $('#selectBtn'), selAllBtn: $('#selAllBtn'),
+    bulkRestoreBtn: $('#bulkRestoreBtn'), bulkDelBtn: $('#bulkDelBtn'),
+    editor: $('#editor'), empty: $('#empty'), title: $('#title'), tags: $('#tags'),
+    content: $('#content'), preview: $('#preview'), fmtBar: $('#fmtBar'),
+    count: $('#count'), status: $('#status'),
+    backBtn: $('#backBtn'), previewBtn: $('#previewBtn'), exportBtn: $('#exportBtn'),
+    pinBtn: $('#pinBtn'), trashBtn: $('#trashBtn'), restoreBtn: $('#restoreBtn'),
+    purgeBtn: $('#purgeBtn'),
+  };
+
+  let notes = [];
+  let tagList = [];
+  let activeId = null;
+  let view = 'notes';      // 'notes' or 'trash'
+  let activeTag = '';
+  let previewOn = false;
+  let selectMode = false;
+  const selected = new Set();
+  let saveTimer = null;
+  let searchTimer = null;
+  let authState = { loggedIn: false, username: '', allowSignup: true };
+
+  // ---------- helpers ----------
+  async function api(url, options = {}) {
+    const res = await fetch(url, {
+      headers: { 'Content-Type': 'application/json' },
+      ...options,
+    });
+    if (res.status === 401 && !url.startsWith('/api/auth/')) {
+      showAuthScreen('login');
+      throw new Error('Locked');
+    }
+    if (!res.ok) {
+      if (res.status === 404 && /\/api\/notes\/\d+$/.test(url)) {
+        setTimeout(() => {
+          activeId = null;
+          loadAll().then(selectFirstOrNone).catch(() => {});
+        }, 0);
+      }
+      let msg = res.statusText;
+      try { msg = (await res.json()).error || msg; } catch (_) {}
+      throw new Error(msg);
+    }
+    return res.status === 204 ? null : res.json();
+  }
+
+  const current = () => notes.find((n) => n.id === activeId);
+
+  function openPane(on) {
+    document.body.classList.toggle('show-editor', on);
+  }
+
+  function upsert(note) {
+    const i = notes.findIndex((n) => n.id === note.id);
+    if (i >= 0) notes[i] = note; else notes.unshift(note);
+    notes.sort((a, b) =>
+      b.pinned - a.pinned || (a.updated_at < b.updated_at ? 1 : a.updated_at > b.updated_at ? -1 : 0));
+  }
+
+  function fmtDate(iso) {
+    return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+
+  // ---------- tiny, safe Markdown renderer ----------
+  const FENCE = '`'.repeat(3);
+
+  function esc(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function inline(s) {
+    s = esc(s);
+    s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+      '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    return s;
+  }
+
+  function renderMd(src) {
+    const lines = src.replace(/\r\n/g, '\n').split('\n');
+    const out = [];
+    let list = null;
+    let para = [];
+    let i = 0;
+
+    const flushPara = () => {
+      if (para.length) { out.push('<p>' + inline(para.join(' ')) + '</p>'); para = []; }
+    };
+    const closeList = () => {
+      if (list) { out.push('</' + list + '>'); list = null; }
+    };
+
+    while (i < lines.length) {
+      const line = lines[i];
+      let m;
+
+      if (line.startsWith(FENCE)) {
+        flushPara(); closeList();
+        const code = [];
+        i++;
+        while (i < lines.length && !lines[i].startsWith(FENCE)) { code.push(lines[i]); i++; }
+        out.push('<pre><code>' + esc(code.join('\n')) + '</code></pre>');
+        i++;
+        continue;
+      }
+
+      if ((m = line.match(/^(#{1,3})\s+(.*)$/))) {
+        flushPara(); closeList();
+        out.push('<h' + m[1].length + '>' + inline(m[2]) + '</h' + m[1].length + '>');
+      } else if (/^---+\s*$/.test(line)) {
+        flushPara(); closeList();
+        out.push('<hr>');
+      } else if ((m = line.match(/^>\s?(.*)$/))) {
+        flushPara(); closeList();
+        out.push('<blockquote>' + inline(m[1]) + '</blockquote>');
+      } else if ((m = line.match(/^\s*[-*]\s+(.*)$/))) {
+        flushPara();
+        if (list !== 'ul') { closeList(); out.push('<ul>'); list = 'ul'; }
+        out.push('<li>' + inline(m[1]) + '</li>');
+      } else if ((m = line.match(/^\s*\d+\.\s+(.*)$/))) {
+        flushPara();
+        if (list !== 'ol') { closeList(); out.push('<ol>'); list = 'ol'; }
+        out.push('<li>' + inline(m[1]) + '</li>');
+      } else if (line.trim() === '') {
+        flushPara(); closeList();
+      } else {
+        closeList();
+        para.push(line.trim());
+      }
+      i++;
+    }
+    flushPara(); closeList();
+    return out.join('\n');
+  }
+  const SAFE_TAGS = new Set([
+    'P', 'BR', 'DIV', 'B', 'STRONG', 'I', 'EM', 'U', 'S',
+    'CODE', 'PRE', 'H1', 'H2', 'H3', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'A', 'HR',
+  ]);
+
+  function sanitizeHtml(html) {
+    const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+    const cleanNode = (node) => {
+      if (node.nodeType === 3) return document.createTextNode(node.nodeValue.replace(/\u200b/g, ''));
+      if (node.nodeType !== 1) return null;
+      const tag = node.tagName;
+      if (tag === 'SCRIPT' || tag === 'STYLE') return null;
+      if (!SAFE_TAGS.has(tag)) {
+        const frag = document.createDocumentFragment();
+        for (const ch of [...node.childNodes]) {
+          const c = cleanNode(ch);
+          if (c) frag.appendChild(c);
+        }
+        return frag;
+      }
+      const el = document.createElement(tag.toLowerCase());
+      if (tag === 'A') {
+        const href = (node.getAttribute('href') || '').trim();
+        if (/^https?:\/\//i.test(href)) {
+          el.setAttribute('href', href);
+          el.setAttribute('target', '_blank');
+          el.setAttribute('rel', 'noopener noreferrer');
+        }
+      }
+      for (const ch of [...node.childNodes]) {
+        const c = cleanNode(ch);
+        if (c) el.appendChild(c);
+      }
+      return el;
+    };
+    const wrap = document.createElement('div');
+    for (const ch of [...doc.body.childNodes]) {
+      const c = cleanNode(ch);
+      if (c) wrap.appendChild(c);
+    }
+    return wrap.innerHTML;
+  }
+
+  function toEditorHtml(raw) {
+    if (!raw) return '';
+    if (/<\/?(p|div|br|h[1-3]|b|strong|i|em|u|s|code|pre|ul|ol|li|blockquote|a|hr)\b/i.test(raw)) {
+      return sanitizeHtml(raw);
+    }
+    return sanitizeHtml(renderMd(raw));
+  }
+
+  function htmlToText(raw) {
+    if (!raw) return '';
+    if (!/[<>]/.test(raw)) return raw;
+    const doc = new DOMParser().parseFromString(raw, 'text/html');
+    return (doc.body.textContent || '').replace(/\u200b/g, '');
+  }
+
+  function getEditorHtml() {
+    const text = (els.content.textContent || '').replace(/\u200b/g, '').trim();
+    if (!text && !els.content.querySelector('hr')) return '';
+    return sanitizeHtml(els.content.innerHTML);
+  }
+
+  function htmlToMd(root) {
+    const walk = (node) => {
+      if (node.nodeType === 3) return node.nodeValue.replace(/\u200b/g, '');
+      if (node.nodeType !== 1) return '';
+      const inner = [...node.childNodes].map(walk).join('');
+      switch (node.tagName) {
+        case 'BR': return '\n';
+        case 'HR': return '\n---\n\n';
+        case 'H1': return '# ' + inner.trim() + '\n\n';
+        case 'H2': return '## ' + inner.trim() + '\n\n';
+        case 'H3': return '### ' + inner.trim() + '\n\n';
+        case 'B':
+        case 'STRONG': return inner ? '**' + inner + '**' : '';
+        case 'I':
+        case 'EM': return inner ? '*' + inner + '*' : '';
+        case 'CODE': return node.parentNode.tagName === 'PRE' ? inner : (inner ? '`' + inner + '`' : '');
+        case 'PRE': return FENCE + '\n' + inner.replace(/\n$/, '') + '\n' + FENCE + '\n\n';
+        case 'BLOCKQUOTE': return inner.trim().split('\n').map((l) => '> ' + l).join('\n') + '\n\n';
+        case 'UL': return [...node.children].map((li) => '- ' + walk(li).trim()).join('\n') + '\n\n';
+        case 'OL': return [...node.children].map((li, idx) => (idx + 1) + '. ' + walk(li).trim()).join('\n') + '\n\n';
+        case 'LI': return inner;
+        case 'A': return '[' + inner + '](' + (node.getAttribute('href') || '') + ')';
+        case 'P':
+        case 'DIV': return inner.trim() ? inner.replace(/\n$/, '') + '\n\n' : '\n';
+        default: return inner;
+      }
+    };
+    return [...root.childNodes].map(walk).join('').replace(/\n{3,}/g, '\n\n').trim();
+  }
+  // ---------- rendering ----------
+  function renderList() {
+    els.list.textContent = '';
+    if (!notes.length) {
+      els.list.appendChild(buildEmptyState());
+      return;
+    }
+    for (const n of notes) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      const isSel = selectMode && selected.has(n.id);
+      b.className = 'item' + (!selectMode && n.id === activeId ? ' active' : '') + (isSel ? ' selected' : '');
+
+      const t = document.createElement('div');
+      t.className = 'item-title';
+      t.textContent = (selectMode ? (isSel ? '☑ ' : '☐ ') : '') +
+        (n.pinned ? '📌 ' : '') + (n.title.trim() || 'Untitled');
+
+      const p = document.createElement('div');
+      p.className = 'item-preview';
+      p.textContent = htmlToText(n.content).replace(/\s+/g, ' ').trim().slice(0, 80) || 'No content';
+
+      const m = document.createElement('div');
+      m.className = 'item-meta';
+      const ts = taskStats(n);
+      m.textContent = fmtDate(n.updated_at) +
+        (ts.total ? '  ·  ☑ ' + ts.done + '/' + ts.total : '') +
+        (n.tags ? '  ·  #' + n.tags.split(',').join(' #') : '');
+
+      b.append(t, p, m);
+
+      if (!selectMode) {
+        const d = document.createElement('span');
+        d.className = 'item-del';
+        d.setAttribute('role', 'button');
+        d.setAttribute('aria-label', view === 'trash' ? 'Delete forever' : 'Delete note');
+        d.title = view === 'trash' ? 'Delete forever' : 'Move to trash';
+        d.textContent = '🗑';
+        d.addEventListener('click', (ev) => { ev.stopPropagation(); quickDelete(n.id); });
+        b.appendChild(d);
+      }
+
+      b.addEventListener('click', () => {
+        if (selectMode) toggleSelected(n.id);
+        else selectNote(n.id);
+      });
+      b.dataset.id = n.id;
+      els.list.appendChild(b);
+    }
+  }
+
+  function renderChips() {
+    els.chips.textContent = '';
+    els.chips.classList.toggle('hidden', view === 'trash' || tagList.length === 0);
+    for (const { tag, count } of tagList) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip' + (tag === activeTag ? ' active' : '');
+      b.textContent = '#' + tag + ' (' + count + ')';
+      b.addEventListener('click', () => toggleTag(tag));
+      els.chips.appendChild(b);
+    }
+  }
+
+   function updateCount() {
+    const text = (els.content.innerText || '').replace(/[\u00a0\u200b]/g, ' ').trim();
+    const words = text ? text.split(/\s+/).length : 0;
+    els.count.textContent = words + ' words · ' + text.length + ' characters';
+  }
+
+  function setPreview(on) {
+    previewOn = on;
+    const n = current();
+    const inTrash = !!(n && n.deleted);
+    els.previewBtn.classList.toggle('on', on);
+    els.previewBtn.textContent = on ? 'Edit' : 'Preview';
+    els.content.classList.toggle('hidden', on);
+    els.fmtBar.classList.toggle('hidden', on || inTrash);
+    els.preview.classList.toggle('hidden', !on);
+    if (on) els.preview.innerHTML = sanitizeHtml(els.content.innerHTML);
+    else updateFmtBar();
+  }
+
+  function showEditor(note) {
+    const has = !!note;
+    els.editor.classList.toggle('hidden', !has);
+    els.empty.classList.toggle('hidden', has);
+    if (!has) return;
+
+    const inTrash = !!note.deleted;
+    els.title.value = note.title;
+    els.tags.value = note.tags.split(',').filter(Boolean).join(', ');
+    els.content.innerHTML = toEditorHtml(note.content);
+    els.content.contentEditable = inTrash ? 'false' : 'true';
+    els.title.disabled = inTrash;
+    els.tags.disabled = inTrash;
+
+    els.pinBtn.textContent = note.pinned ? 'Unpin' : 'Pin';
+    els.pinBtn.classList.toggle('hidden', inTrash);
+    els.trashBtn.classList.toggle('hidden', inTrash);
+    els.restoreBtn.classList.toggle('hidden', !inTrash);
+    els.purgeBtn.classList.toggle('hidden', !inTrash);
+
+    els.status.textContent = inTrash ? 'In trash' : 'Saved';
+    setExtrasLocked(inTrash);
+    tasks = parseTasks(note.tasks);
+    renderTasks();
+    loadAttachments(note.id);
+    setPreview(false);
+    updateCount();
+  }
+
+  // ---------- multi-select ----------
+  function updateSelUI() {
+    const n = selected.size;
+    els.selectBtn.textContent = selectMode ? 'Cancel' : 'Select';
+    els.selAllBtn.classList.toggle('hidden', !selectMode);
+    els.bulkRestoreBtn.classList.toggle('hidden', !(selectMode && view === 'trash'));
+    els.bulkDelBtn.classList.toggle('hidden', !selectMode);
+    els.bulkDelBtn.textContent = (view === 'trash' ? 'Delete forever' : 'Delete') + ' (' + n + ')';
+    els.bulkDelBtn.disabled = n === 0;
+    els.bulkRestoreBtn.disabled = n === 0;
+    els.selAllBtn.textContent = n > 0 && n === notes.length ? 'Select none' : 'Select all';
+  }
+
+  function setSelectMode(on) {
+    selectMode = on;
+    selected.clear();
+    updateSelUI();
+    renderList();
+  }
+
+  function toggleSelected(id) {
+    if (selected.has(id)) selected.delete(id); else selected.add(id);
+    updateSelUI();
+    renderList();
+  }
+
+  function selectAll() {
+    if (selected.size === notes.length) selected.clear();
+    else notes.forEach((n) => selected.add(n.id));
+    updateSelUI();
+    renderList();
+  }
+
+  async function bulkRun(action) {
+    const ids = [...selected];
+    if (!ids.length) return;
+    const msg = action === 'purge'
+      ? 'Delete ' + ids.length + ' note(s) forever? This cannot be undone.'
+      : action === 'trash' ? 'Move ' + ids.length + ' note(s) to trash?' : '';
+    if (msg && !confirm(msg)) return;
+    await flushSave();
+    try {
+      await api('/api/notes/bulk', {
+        method: 'POST',
+        body: JSON.stringify({ ids, action }),
+      });
+      selected.clear();
+      await loadAll();
+      if (!notes.some((n) => n.id === activeId)) {
+        activeId = null;
+        showEditor(null);
+        openPane(false);
+      }
+      updateSelUI();
+      renderList();
+    } catch (e) {
+      alert('Could not update notes: ' + e.message);
+    }
+  }
+
+  // ---------- loading ----------
+  async function loadNotes() {
+    const params = new URLSearchParams();
+    if (els.search.value.trim()) params.set('q', els.search.value.trim());
+    if (activeTag && view === 'notes') params.set('tag', activeTag);
+    if (view === 'trash') params.set('view', 'trash');
+    notes = await api('/api/notes?' + params.toString());
+    sortNotes();
+    for (const id of [...selected]) {
+      if (!notes.some((n) => n.id === id)) selected.delete(id);
+    }
+    updateSelUI();
+    renderList();
+  }
+
+  async function loadTags() {
+    tagList = await api('/api/tags');
+    if (activeTag && !tagList.some((t) => t.tag === activeTag)) activeTag = '';
+    renderChips();
+  }
+
+  async function loadAll() {
+    await loadNotes();
+    await loadTags();
+  }
+
+  async function selectFirstOrNone() {
+    const isPhone = window.matchMedia('(max-width: 720px)').matches;
+    if (isPhone || !notes.length) {
+      activeId = null;
+      showEditor(null);
+      renderList();
+      openPane(false);
+      return;
+    }
+    await selectNote(notes[0].id);
+  }
+
+  // ---------- saving ----------
+  async function saveNow() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    const id = activeId;
+    const n = current();
+    if (id === null || !n || n.deleted) return;
+    els.status.textContent = 'Saving…';
+    try {
+      const updated = await api('/api/notes/' + id, {
+        method: 'PUT',
+        body: JSON.stringify({
+          title: els.title.value,
+          content: getEditorHtml(),
+          tags: els.tags.value,
+          tasks,
+        }),
+      });
+      upsert(updated); sortNotes();
+      renderList();
+      loadTags().catch(() => {});
+      if (id === activeId && !saveTimer) els.status.textContent = 'Saved';
+    } catch (e) {
+      els.status.textContent = 'Save failed: ' + e.message;
+    }
+  }
+
+  function scheduleSave() {
+    els.status.textContent = 'Editing…';
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, 500);
+  }
+
+  async function flushSave() {
+    if (saveTimer) await saveNow();
+  }
+
+  // ---------- actions ----------
+  async function selectNote(id) {
+    await flushSave();
+    activeId = id;
+    const note = current();
+    showEditor(note);
+    renderList();
+    openPane(!!note);
+  }
+
+  async function switchView(v) {
+    await flushSave();
+    view = v;
+    selectMode = false;
+    selected.clear();
+    activeTag = '';
+    activeId = null;
+    els.tabNotes.classList.toggle('active', v === 'notes');
+    els.tabTrash.classList.toggle('active', v === 'trash');
+    els.trashBar.classList.toggle('hidden', v !== 'trash');
+    els.newBtn.classList.toggle('hidden', v === 'trash');
+    updateSelUI();
+    try {
+      await loadAll();
+      await selectFirstOrNone();
+    } catch (e) {
+      alert('Could not load notes: ' + e.message);
+    }
+  }
+
+  async function toggleTag(tag) {
+    await flushSave();
+    activeTag = activeTag === tag ? '' : tag;
+    activeId = null;
+    try {
+      await loadAll();
+      await selectFirstOrNone();
+    } catch (e) {
+      alert('Could not load notes: ' + e.message);
+    }
+  }
+
+  async function createNote() {
+    await flushSave();
+    try {
+      if (view === 'trash') await switchView('notes');
+      els.search.value = '';
+      activeTag = '';
+      selectMode = false;
+      selected.clear();
+      const note = await api('/api/notes', {
+        method: 'POST',
+        body: JSON.stringify({ title: '', content: '', tags: '' }),
+      });
+      await loadAll();
+      activeId = note.id;
+      showEditor(current());
+      renderList();
+      openPane(true);
+      els.title.focus();
+    } catch (e) {
+      alert('Could not create note: ' + e.message);
+    }
+  }
+
+  async function quickDeleteRun(id) {
+    await flushSave();
+    try {
+      if (view === 'trash') {
+        if (!confirm('Delete this note forever? This cannot be undone.')) return;
+        await api('/api/notes/' + id, { method: 'DELETE' });
+      } else {
+        await api('/api/notes/' + id, {
+          method: 'PUT',
+          body: JSON.stringify({ deleted: true }),
+        });
+      }
+      if (id === activeId) activeId = null;
+      await loadAll();
+      if (activeId === null) await selectFirstOrNone();
+    } catch (e) {
+      alert('Could not delete note: ' + e.message);
+    }
+  }
+
+  async function setDeletedRun(flag) {
+    await flushSave();
+    const n = current();
+    if (!n) return;
+    try {
+      await api('/api/notes/' + n.id, {
+        method: 'PUT',
+        body: JSON.stringify({ deleted: flag }),
+      });
+      activeId = null;
+      await loadAll();
+      await selectFirstOrNone();
+    } catch (e) {
+      alert('Could not update note: ' + e.message);
+    }
+  }
+
+  async function purgeNote() {
+    const n = current();
+    if (!n || !confirm('Delete this note forever? This cannot be undone.')) return;
+    try {
+      await api('/api/notes/' + n.id, { method: 'DELETE' });
+      activeId = null;
+      await loadAll();
+      await selectFirstOrNone();
+    } catch (e) {
+      alert('Could not delete note: ' + e.message);
+    }
+  }
+
+  async function emptyTrash() {
+    if (!notes.length || !confirm('Delete everything in the trash forever?')) return;
+    try {
+      await api('/api/trash', { method: 'DELETE' });
+      activeId = null;
+      await loadAll();
+      await selectFirstOrNone();
+    } catch (e) {
+      alert('Could not empty trash: ' + e.message);
+    }
+  }
+
+  async function togglePin() {
+    await flushSave();
+    const n = current();
+    if (!n) return;
+    try {
+      const updated = await api('/api/notes/' + n.id, {
+        method: 'PUT',
+        body: JSON.stringify({ pinned: !n.pinned }),
+      });
+      upsert(updated); sortNotes();
+      els.pinBtn.textContent = updated.pinned ? 'Unpin' : 'Pin';
+      renderList();
+    } catch (e) {
+      alert('Could not update note: ' + e.message);
+    }
+  }
+
+  function exportNote() {
+    const n = current();
+    if (!n) return;
+    const title = els.title.value.trim();
+    const text = (title ? '# ' + title + '\n\n' : '') + htmlToMd(els.content);
+    const blob = new Blob([text], { type: 'text/markdown' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = (title || 'note').replace(/[\\/:*?"<>|]+/g, '').slice(0, 60) + '.md';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  // ===== Formatting bar + Keyboard shortcuts =====
+  function closestTag(tag) {
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return null;
+    let node = sel.anchorNode;
+    if (!els.content.contains(node)) return null;
+    while (node && node !== els.content) {
+      if (node.nodeType === 1 && node.tagName === tag) return node;
+      node = node.parentNode;
+    }
+    return null;
+  }
+
+  function updateFmtBar() {
+    if (previewOn || els.content.contentEditable === 'false') return;
+    const active = {
+      bold: document.queryCommandState('bold'),
+      italic: document.queryCommandState('italic'),
+      list: document.queryCommandState('insertUnorderedList'),
+      h1: !!closestTag('H1'),
+      h2: !!closestTag('H2'),
+      quote: !!closestTag('BLOCKQUOTE'),
+      code: !!closestTag('CODE'),
+      link: !!closestTag('A'),
+    };
+    for (const btn of els.fmtBar.querySelectorAll('.fmt-btn')) {
+      btn.classList.toggle('on', !!active[btn.dataset.fmt]);
+    }
+  }
+
+  function toggleCodeInline() {
+    const existing = closestTag('CODE');
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return;
+
+    if (existing) {
+      const r = sel.getRangeAt(0);
+      const atEnd = r.collapsed && r.endOffset >= (r.endContainer.nodeType === 3 ? r.endContainer.length : existing.childNodes.length);
+      if (atEnd && existing.textContent.replace(/\u200b/g, '')) {
+        const spacer = document.createTextNode('\u200b');
+        existing.after(spacer);
+        const nr = document.createRange();
+        nr.setStartAfter(spacer);
+        nr.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(nr);
+      } else {
+        const text = existing.textContent.replace(/\u200b/g, '');
+        const tn = document.createTextNode(text);
+        existing.replaceWith(tn);
+        const nr = document.createRange();
+        nr.setStart(tn, text.length);
+        nr.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(nr);
+      }
+      return;
+    }
+
+    const r = sel.getRangeAt(0);
+    const code = document.createElement('code');
+    if (r.collapsed) {
+      code.textContent = '\u200b';
+      r.insertNode(code);
+      const nr = document.createRange();
+      nr.setStart(code.firstChild, 1);
+      nr.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(nr);
+    } else {
+      code.textContent = r.toString();
+      r.deleteContents();
+      r.insertNode(code);
+      const nr = document.createRange();
+      nr.selectNodeContents(code);
+      sel.removeAllRanges();
+      sel.addRange(nr);
+    }
+  }
+
+  function applyFormat(kind) {
+    if (previewOn || els.content.contentEditable === 'false') return;
+    els.content.focus();
+
+    if (kind === 'bold' || kind === 'italic') {
+      document.execCommand(kind, false, null);
+    } else if (kind === 'list') {
+      document.execCommand('insertUnorderedList', false, null);
+    } else if (kind === 'h1' || kind === 'h2' || kind === 'quote') {
+      const tag = kind === 'h1' ? 'H1' : kind === 'h2' ? 'H2' : 'BLOCKQUOTE';
+      document.execCommand('formatBlock', false, closestTag(tag) ? 'p' : tag.toLowerCase());
+    } else if (kind === 'code') {
+      toggleCodeInline();
+    } else if (kind === 'link') {
+      if (closestTag('A')) {
+        document.execCommand('unlink', false, null);
+      } else {
+        const sel = window.getSelection();
+        const saved = sel && sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+        const url = prompt('Enter URL (https://...):', 'https://');
+        if (!url || !/^https?:\/\//i.test(url.trim())) return;
+        if (saved) { sel.removeAllRanges(); sel.addRange(saved); }
+        if (sel && !sel.isCollapsed) {
+          document.execCommand('createLink', false, url.trim());
+        } else {
+          const a = document.createElement('a');
+          a.href = url.trim();
+          a.textContent = url.trim();
+          if (saved) {
+            saved.insertNode(a);
+            saved.setStartAfter(a);
+            saved.collapse(true);
+            sel.removeAllRanges();
+            sel.addRange(saved);
+          }
+        }
+      }
+    }
+
+    updateCount();
+    updateFmtBar();
+    scheduleSave();
+  }
+
+  els.fmtBar.addEventListener('mousedown', (e) => {
+    if (e.target.closest('.fmt-btn')) e.preventDefault();
+  });
+  els.fmtBar.addEventListener('click', (e) => {
+    const btn = e.target.closest('.fmt-btn');
+    if (btn) applyFormat(btn.dataset.fmt);
+  });
+  els.content.addEventListener('paste', (e) => {
+    e.preventDefault();
+    const text = (e.clipboardData || window.clipboardData).getData('text/plain');
+    document.execCommand('insertText', false, text);
+  });
+  els.content.addEventListener('input', () => {
+    if ((els.content.innerHTML === '<br>' || els.content.innerHTML === '<p><br></p>') &&
+        !els.content.querySelector('h1,h2,h3,ul,ol,blockquote,pre,hr')) {
+      els.content.innerHTML = '';
+    }
+    updateFmtBar();
+  });
+  els.content.addEventListener('keyup', updateFmtBar);
+  els.content.addEventListener('click', updateFmtBar);
+  els.content.addEventListener('focus', updateFmtBar);
+  document.addEventListener('selectionchange', () => {
+    if (document.activeElement === els.content) updateFmtBar();
+  });
+
+  // ===== Tasks + attachments =====
+  let tasks = [];
+  let attachments = [];
+  let extrasLocked = false;
+
+  function parseTasks(raw) {
+    try {
+      const a = JSON.parse(raw || '[]');
+      return Array.isArray(a)
+        ? a.filter((t) => t && typeof t.text === 'string').map((t) => ({ text: t.text, done: !!t.done }))
+        : [];
+    } catch (_) { return []; }
+  }
+
+  function taskStats(n) {
+    const t = parseTasks(n.tasks);
+    return { total: t.length, done: t.filter((x) => x.done).length };
+  }
+
+  function setExtrasLocked(locked) {
+    extrasLocked = locked;
+    $('#extras').classList.toggle('locked', locked);
+  }
+
+  function updateTaskProgress() {
+    const done = tasks.filter((t) => t.done).length;
+    $('#taskProgress').textContent = tasks.length ? done + ' of ' + tasks.length + ' done' : '';
+  }
+
+  function removeTask(t) {
+    if (!tasks.includes(t)) return;
+    tasks = tasks.filter((x) => x !== t);
+    renderTasks();
+    scheduleSave();
+  }
+
+  function renderTasks() {
+    const box = $('#taskList');
+    box.textContent = '';
+    const vis = tasks.filter((t) => !(hideDone && t.done));
+
+    for (const t of vis) {
+      const row = document.createElement('div');
+      row.className = 'task' + (t.done ? ' done' : '');
+
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = t.done;
+      cb.disabled = extrasLocked;
+      cb.addEventListener('change', () => {
+        t.done = cb.checked;
+        if (hideDone && t.done) renderTasks();
+        else row.classList.toggle('done', t.done);
+        updateTaskProgress();
+        scheduleSave();
+      });
+
+      const tx = document.createElement('input');
+      tx.type = 'text';
+      tx.className = 'task-text';
+      tx.value = t.text;
+      tx.maxLength = 300;
+      tx.disabled = extrasLocked;
+      tx.addEventListener('input', () => { t.text = tx.value; scheduleSave(); });
+      tx.addEventListener('blur', () => { if (!tx.value.trim()) removeTask(t); });
+
+      const up = document.createElement('button');
+      up.type = 'button';
+      up.className = 'task-del';
+      up.textContent = '▲';
+      up.title = 'Move up';
+      up.setAttribute('aria-label', 'Move task up');
+      up.disabled = extrasLocked || t === vis[0];
+      up.addEventListener('click', () => moveTask(t, -1));
+
+      const down = document.createElement('button');
+      down.type = 'button';
+      down.className = 'task-del';
+      down.textContent = '▼';
+      down.title = 'Move down';
+      down.setAttribute('aria-label', 'Move task down');
+      down.disabled = extrasLocked || t === vis[vis.length - 1];
+      down.addEventListener('click', () => moveTask(t, 1));
+
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'task-del';
+      del.textContent = '✕';
+      del.setAttribute('aria-label', 'Remove task');
+      del.disabled = extrasLocked;
+      del.addEventListener('click', () => removeTask(t));
+
+      row.append(cb, tx, up, down, del);
+      box.appendChild(row);
+    }
+
+    if (hideDone && tasks.length && !vis.length) {
+      const d = document.createElement('div');
+      d.className = 'task-note';
+      d.textContent = 'All tasks completed 🎉';
+      box.appendChild(d);
+    }
+
+    const hb = $('#hideDoneBtn');
+    hb.classList.toggle('hidden', tasks.length === 0);
+    const doneCount = tasks.filter((t) => t.done).length;
+    hb.textContent = hideDone ? 'Show completed (' + doneCount + ')' : 'Hide completed';
+    updateTaskProgress();
+  }
+
+  function addTask() {
+    const inp = $('#taskInput');
+    const text = inp.value.trim();
+    if (!text || extrasLocked || tasks.length >= 200) return;
+    tasks.push({ text, done: false });
+    inp.value = '';
+    renderTasks();
+    scheduleSave();
+  }
+
+  function renderAttachments() {
+    const box = $('#attachList');
+    box.textContent = '';
+    for (const a of attachments) {
+      const url = '/api/attachments/' + a.id;
+      const card = document.createElement('div');
+      card.className = 'att ' + a.kind;
+
+      if (a.kind === 'image') {
+        const img = document.createElement('img');
+        img.src = url;
+        img.alt = a.name || 'image';
+        img.loading = 'lazy';
+        img.addEventListener('click', () => openImageViewer(url, a.name || 'Image'));
+        card.appendChild(img);
+      } else if (a.kind === 'video') {
+        const vid = document.createElement('video');
+        vid.controls = true;
+        vid.preload = 'metadata';
+        vid.src = url;
+        card.appendChild(vid);
+      } else if (a.kind === 'doc') {
+        const isPdf = a.mime === 'application/pdf';
+        const link = document.createElement('a');
+        link.className = 'att-doc';
+        link.href = url;
+        if (isPdf) {
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+        } else {
+          link.download = a.name || 'document.docx';
+        }
+        link.textContent = (isPdf ? '📕 ' : '📘 ') + (a.name || (isPdf ? 'Document.pdf' : 'Document.docx'));
+        card.appendChild(link);
+      } else {
+        const au = document.createElement('audio');
+        au.controls = true;
+        au.preload = 'none';
+        au.src = url;
+        card.appendChild(au);
+      }
+
+      const nm = document.createElement('div');
+      nm.className = 'att-name';
+      nm.textContent = a.name || a.kind;
+
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'att-del';
+      del.textContent = '✕';
+      del.setAttribute('aria-label', 'Remove file');
+      del.addEventListener('click', () => deleteAttachment(a));
+
+      card.append(nm, del);
+      box.appendChild(card);
+    }
+  }
+
+  async function loadAttachments(noteId) {
+    attachments = [];
+    renderAttachments();
+    let list = [];
+    try { list = await api('/api/notes/' + noteId + '/attachments'); } catch (_) {}
+    if (noteId !== activeId) return;
+    attachments = list;
+    renderAttachments();
+  }
+
+  async function uploadFiles(files, noteId = activeId) {
+    if (noteId === null || extrasLocked) return;
+    for (const f of files) {
+      if (f.size > 50 * 1024 * 1024) { alert(f.name + ' is larger than 50 MB.'); continue; }
+      els.status.textContent = 'Uploading ' + f.name + '…';
+      try {
+        const res = await fetch('/api/notes/' + noteId + '/attachments', {
+          method: 'POST',
+          headers: {
+            'Content-Type': f.type || 'application/octet-stream',
+            'X-Filename': encodeURIComponent(f.name),
+          },
+          body: f,
+        });
+        if (res.status === 401) { showAuthScreen('login'); return; }
+        if (!res.ok) {
+          let m = res.statusText;
+          try { m = (await res.json()).error || m; } catch (_) {}
+          throw new Error(m);
+        }
+      } catch (e) {
+        alert('Upload failed: ' + e.message);
+      }
+    }
+    if (noteId === activeId) {
+      els.status.textContent = 'Saved';
+      await loadAttachments(noteId);
+    }
+  }
+
+  async function deleteAttachment(a) {
+    if (!confirm('Remove this ' + a.kind + '?')) return;
+    try {
+      await api('/api/attachments/' + a.id, { method: 'DELETE' });
+      attachments = attachments.filter((x) => x.id !== a.id);
+      renderAttachments();
+    } catch (e) {
+      alert('Could not remove file: ' + e.message);
+    }
+  }
+
+  // ----- voice recording (needs localhost or https) -----
+  let recorder = null;
+  let recStream = null;
+  let recChunks = [];
+  const canRecord = !!(window.isSecureContext && navigator.mediaDevices && window.MediaRecorder);
+  if (!canRecord) $('#recBtn').classList.add('hidden');
+
+  async function toggleRecord() {
+    if (recorder) { recorder.stop(); return; }
+    const noteId = activeId;
+    if (noteId === null || extrasLocked) return;
+    try {
+      recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (e) {
+      alert('Microphone not available: ' + e.message);
+      return;
+    }
+    recChunks = [];
+    recorder = new MediaRecorder(recStream);
+    recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size) recChunks.push(ev.data); };
+    recorder.onstop = async () => {
+      recStream.getTracks().forEach((t) => t.stop());
+      const type = (recorder.mimeType || 'audio/webm').split(';')[0];
+      recorder = null;
+      $('#recBtn').textContent = '🎙 Record';
+      $('#recBtn').classList.remove('on');
+      const ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';
+      const file = new File(recChunks, 'recording-' + Date.now() + '.' + ext, { type });
+      await uploadFiles([file], noteId);
+    };
+    recorder.start();
+    $('#recBtn').textContent = '⏹ Stop';
+    $('#recBtn').classList.add('on');
+  }
+
+  $('#taskAddBtn').addEventListener('click', addTask);
+  $('#taskInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); addTask(); }
+  });
+  $('#addImgBtn').addEventListener('click', () => $('#imgFile').click());
+  $('#addAudioBtn').addEventListener('click', () => $('#audioFile').click());
+  $('#addVideoBtn').addEventListener('click', () => $('#videoFile').click());
+  $('#addDocBtn').addEventListener('click', () => $('#docFile').click());
+  $('#imgFile').addEventListener('change', (e) => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    uploadFiles(files);
+  });
+  $('#audioFile').addEventListener('change', (e) => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    uploadFiles(files);
+  });
+  $('#videoFile').addEventListener('change', (e) => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    uploadFiles(files);
+  });
+  $('#docFile').addEventListener('change', (e) => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    uploadFiles(files);
+  });
+  $('#recBtn').addEventListener('click', toggleRecord);
+
+  // ===== Polish: undo, sort, empty states, task tools =====
+  let toastTimer = null;
+
+  function hideToast() {
+    clearTimeout(toastTimer);
+    const t = document.getElementById('toast');
+    if (t) t.remove();
+  }
+
+  function showToast(message, undoFn) {
+    hideToast();
+    const box = document.createElement('div');
+    box.id = 'toast';
+    box.className = 'toast';
+    box.setAttribute('role', 'status');
+    const span = document.createElement('span');
+    span.textContent = message;
+    box.appendChild(span);
+    if (undoFn) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = 'Undo';
+      b.addEventListener('click', async () => { hideToast(); await undoFn(); });
+      box.appendChild(b);
+    }
+    document.body.appendChild(box);
+    toastTimer = setTimeout(hideToast, 6000);
+  }
+
+  async function undoTrash(ids) {
+    try {
+      await api('/api/notes/bulk', {
+        method: 'POST',
+        body: JSON.stringify({ ids, action: 'restore' }),
+      });
+      await loadAll();
+    } catch (e) {
+      alert('Could not undo: ' + e.message);
+    }
+  }
+
+  async function quickDelete(id) {
+    const inNotes = view === 'notes';
+    await quickDeleteRun(id);
+    if (inNotes && view === 'notes' && !notes.some((n) => n.id === id)) {
+      showToast('Note moved to trash', () => undoTrash([id]));
+    }
+  }
+
+  async function setDeleted(flag) {
+    const n = current();
+    const id = n ? n.id : null;
+    await setDeletedRun(flag);
+    if (flag && id !== null && view === 'notes' && !notes.some((x) => x.id === id)) {
+      showToast('Note moved to trash', () => undoTrash([id]));
+    }
+  }
+
+  async function bulk(action) {
+    const ids = [...selected];
+    await bulkRun(action);
+    if (action === 'trash' && ids.length && view === 'notes' &&
+        ids.every((id) => !notes.some((n) => n.id === id))) {
+      showToast(ids.length + ' note' + (ids.length > 1 ? 's' : '') + ' moved to trash',
+        () => undoTrash(ids));
+    }
+  }
+
+  // ----- Sort -----
+  let sortMode = 'updated_desc';
+  try { sortMode = localStorage.getItem('sortMode') || sortMode; } catch (_) {}
+  const sortSel = $('#sortSel');
+  sortSel.value = sortMode;
+  if (!sortSel.value) { sortMode = 'updated_desc'; sortSel.value = sortMode; }
+
+  function sortNotes() {
+    const parts = sortMode.split('_');
+    const key = parts[0];
+    const mul = parts[1] === 'asc' ? 1 : -1;
+    notes.sort((a, b) => {
+      if (sortMode === 'manual') {
+        const d = (a.position || 0) - (b.position || 0);
+        if (d) return d;
+        return a.updated_at < b.updated_at ? 1 : a.updated_at > b.updated_at ? -1 : 0;
+      }
+      if (a.pinned !== b.pinned) return b.pinned - a.pinned;
+      let r;
+      if (key === 'title') {
+        r = (a.title.trim() || 'Untitled').localeCompare(
+          b.title.trim() || 'Untitled', undefined, { sensitivity: 'base' });
+      } else {
+        const f = key === 'created' ? 'created_at' : 'updated_at';
+        r = a[f] < b[f] ? -1 : a[f] > b[f] ? 1 : 0;
+      }
+      return r * mul;
+    });
+  }
+
+  sortSel.addEventListener('change', () => {
+    sortMode = sortSel.value;
+    try { localStorage.setItem('sortMode', sortMode); } catch (_) {}
+    sortNotes();
+    renderList();
+  });
+
+  // ----- Empty states -----
+  function buildEmptyState() {
+    const box = document.createElement('div');
+    box.className = 'empty-state';
+    const icon = document.createElement('div');
+    icon.className = 'empty-icon';
+    const h = document.createElement('div');
+    h.className = 'empty-title';
+    const p = document.createElement('div');
+    p.className = 'empty-text';
+    const filtering = !!(els.search.value.trim() || activeTag);
+
+    if (view === 'trash') {
+      icon.textContent = '🗑';
+      h.textContent = 'Trash is empty';
+      p.textContent = 'Deleted notes show up here until you remove them for good.';
+      box.append(icon, h, p);
+    } else if (filtering) {
+      icon.textContent = '🔍';
+      h.textContent = 'No matching notes';
+      p.textContent = 'Try a different search, or clear the filters.';
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn';
+      b.textContent = 'Clear filters';
+      b.addEventListener('click', () => {
+        els.search.value = '';
+        activeTag = '';
+        loadAll().catch(() => {});
+      });
+      box.append(icon, h, p, b);
+    } else {
+      icon.textContent = '📝';
+      h.textContent = 'No notes yet';
+      p.textContent = 'Capture ideas, checklists, images and voice notes.';
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn primary';
+      b.textContent = 'Create your first note';
+      b.addEventListener('click', () => createNote());
+      box.append(icon, h, p, b);
+    }
+    return box;
+  }
+
+  // ----- Task tools -----
+  let hideDone = false;
+  try { hideDone = localStorage.getItem('hideDone') === '1'; } catch (_) {}
+
+  function moveTask(t, dir) {
+    const i = tasks.indexOf(t);
+    if (i < 0) return;
+    let j = i + dir;
+    while (j >= 0 && j < tasks.length && hideDone && tasks[j].done) j += dir;
+    if (j < 0 || j >= tasks.length) return;
+    tasks.splice(i, 1);
+    tasks.splice(j, 0, t);
+    renderTasks();
+    scheduleSave();
+  }
+
+  $('#hideDoneBtn').addEventListener('click', () => {
+    hideDone = !hideDone;
+    try { localStorage.setItem('hideDone', hideDone ? '1' : '0'); } catch (_) {}
+    renderTasks();
+  });
+
+  // ===== Long-press to rearrange notes (works in Notes and Trash) =====
+  let pressInfo = null;
+  let pressTimer = null;
+  let dragInfo = null;
+  let dragY = 0;
+  let blockClick = false;
+
+  function cancelPress() {
+    clearTimeout(pressTimer);
+    pressTimer = null;
+    pressInfo = null;
+  }
+
+  function positionDrag() {
+    const el = dragInfo.el;
+    el.style.transform = '';
+    let before = null;
+    for (const it of els.list.querySelectorAll('.item')) {
+      if (it === el) continue;
+      const r = it.getBoundingClientRect();
+      if (r.top + r.height / 2 > dragY) { before = it; break; }
+    }
+    if (before) {
+      if (el.nextElementSibling !== before) els.list.insertBefore(el, before);
+    } else if (els.list.lastElementChild !== el) {
+      els.list.appendChild(el);
+    }
+    const r2 = el.getBoundingClientRect();
+    el.style.transform = 'translateY(' + (dragY - dragInfo.grab - r2.top) + 'px)';
+  }
+
+  function dragTick() {
+    if (!dragInfo) return;
+    const r = els.list.getBoundingClientRect();
+    const zone = 56;
+    let dy = 0;
+    if (dragY < r.top + zone) dy = -Math.ceil((r.top + zone - dragY) / 6);
+    else if (dragY > r.bottom - zone) dy = Math.ceil((dragY - (r.bottom - zone)) / 6);
+    dy = Math.max(-18, Math.min(18, dy));
+    if (dy) {
+      els.list.scrollTop += dy;
+      positionDrag();
+    }
+    dragInfo.raf = requestAnimationFrame(dragTick);
+  }
+
+  function startDrag() {
+    pressTimer = null;
+    if (!pressInfo) return;
+    const p = pressInfo;
+    pressInfo = null;
+    if (els.search.value.trim() || activeTag) {
+      showToast('Clear the search or tag filter to rearrange notes');
+      return;
+    }
+    const items = [...els.list.querySelectorAll('.item')];
+    if (items.length < 2 || !items.includes(p.el)) return;
+    const r = p.el.getBoundingClientRect();
+    dragInfo = {
+      el: p.el,
+      pointerId: p.pointerId,
+      grab: dragY - r.top,
+      before: items.map((x) => Number(x.dataset.id)),
+      raf: 0,
+    };
+    try { els.list.setPointerCapture(p.pointerId); } catch (_) {}
+    p.el.classList.add('dragging');
+    document.body.classList.add('dragging-list');
+    if (navigator.vibrate) navigator.vibrate(15);
+    positionDrag();
+    dragInfo.raf = requestAnimationFrame(dragTick);
+  }
+
+  function finishDrag(commit) {
+    cancelAnimationFrame(dragInfo.raf);
+    const el = dragInfo.el;
+    el.style.transform = '';
+    el.classList.remove('dragging');
+    document.body.classList.remove('dragging-list');
+    try { els.list.releasePointerCapture(dragInfo.pointerId); } catch (_) {}
+    const ids = [...els.list.querySelectorAll('.item')].map((x) => Number(x.dataset.id));
+    const before = dragInfo.before;
+    dragInfo = null;
+    blockClick = true;
+    setTimeout(() => { blockClick = false; }, 350);
+    const changed = commit && ids.length === before.length && ids.some((id, i) => id !== before[i]);
+    if (!changed) { renderList(); return; }
+    commitOrder(ids);
+  }
+
+  async function commitOrder(ids) {
+    const byId = new Map(notes.map((n) => [n.id, n]));
+    notes = ids.map((id) => byId.get(id)).filter(Boolean);
+    notes.forEach((n, i) => { n.position = i + 1; });
+    if (sortMode !== 'manual') {
+      sortMode = 'manual';
+      sortSel.value = 'manual';
+      try { localStorage.setItem('sortMode', 'manual'); } catch (_) {}
+      showToast('Manual order saved');
+    }
+    renderList();
+    try {
+      await api('/api/notes/reorder', { method: 'POST', body: JSON.stringify({ ids }) });
+    } catch (e) {
+      alert('Could not save order: ' + e.message);
+      loadAll().catch(() => {});
+    }
+  }
+
+  function endPress(e) {
+    if (pressInfo && e.pointerId === pressInfo.pointerId) cancelPress();
+    else if (dragInfo && e.pointerId === dragInfo.pointerId) finishDrag(e.type === 'pointerup');
+  }
+
+  els.list.addEventListener('pointerdown', (e) => {
+    if (dragInfo || pressInfo || selectMode) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const el = e.target.closest('.item');
+    if (!el || e.target.closest('.item-del')) return;
+    pressInfo = { el, pointerId: e.pointerId, x: e.clientX, y: e.clientY };
+    dragY = e.clientY;
+    pressTimer = setTimeout(startDrag, 450);
+  });
+
+  els.list.addEventListener('pointermove', (e) => {
+    if (pressInfo && e.pointerId === pressInfo.pointerId) {
+      if (Math.abs(e.clientX - pressInfo.x) > 10 || Math.abs(e.clientY - pressInfo.y) > 10) cancelPress();
+      else dragY = e.clientY;
+    } else if (dragInfo && e.pointerId === dragInfo.pointerId) {
+      dragY = e.clientY;
+      positionDrag();
+    }
+  });
+
+  els.list.addEventListener('pointerup', endPress);
+  els.list.addEventListener('pointercancel', endPress);
+  els.list.addEventListener('touchmove', (e) => {
+    if (dragInfo && e.cancelable) e.preventDefault();
+  }, { passive: false });
+  els.list.addEventListener('contextmenu', (e) => {
+    if (dragInfo || pressInfo) e.preventDefault();
+  });
+  els.list.addEventListener('click', (e) => {
+    if (blockClick) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+
+  // ===== Backup & Restore =====
+  const backupModal = $('#backupModal');
+  $('#backupBtn').addEventListener('click', () => backupModal.classList.remove('hidden'));
+  $('#closeBackupBtn').addEventListener('click', () => backupModal.classList.add('hidden'));
+  backupModal.addEventListener('click', (e) => {
+    if (e.target === backupModal) backupModal.classList.add('hidden');
+  });
+  $('#downloadBackupBtn').addEventListener('click', async () => {
+    await flushSave();
+    backupModal.classList.add('hidden');
+    window.location.href = '/api/backup';
+  });
+  $('#importBackupBtn').addEventListener('click', () => $('#restoreFile').click());
+  $('#restoreFile').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!confirm('Import notes and files from "' + file.name + '"? Existing notes will be kept.')) return;
+    try {
+      const text = await file.text();
+      const res = await api('/api/restore', { method: 'POST', body: text });
+      backupModal.classList.add('hidden');
+      await loadAll();
+      await selectFirstOrNone();
+      showToast('Imported ' + res.notes + ' note(s) and ' + res.attachments + ' file(s)');
+    } catch (err) {
+      alert('Import failed: ' + err.message);
+    }
+  });
+
+  // ===== Accounts: login, sign up, recover, account settings =====
+  const authScreen = $('#authScreen');
+  const accountModal = $('#accountModal');
+  const authForms = { login: $('#loginForm'), signup: $('#signupForm'), recover: $('#recoverForm') };
+
+  function showAuthForm(name) {
+    for (const [k, f] of Object.entries(authForms)) f.classList.toggle('hidden', k !== name);
+    $('#loginErr').textContent = '';
+    $('#signupErr').textContent = '';
+    $('#recErr').textContent = '';
+    $('#toSignupBtn').classList.toggle('hidden', !authState.allowSignup);
+    const first = { login: '#loginUser', signup: '#signupUser', recover: '#recUser' }[name];
+    setTimeout(() => $(first).focus(), 20);
+  }
+
+  function clearAuthInputs() {
+    for (const f of Object.values(authForms)) {
+      for (const inp of f.querySelectorAll('input')) inp.value = '';
+    }
+  }
+
+  // Wipe every note from the screen so nothing stays visible after logout
+  function resetClientState() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    notes = [];
+    tagList = [];
+    activeId = null;
+    tasks = [];
+    attachments = [];
+    selectMode = false;
+    selected.clear();
+    view = 'notes';
+    activeTag = '';
+    previewOn = false;
+    els.search.value = '';
+    els.title.value = '';
+    els.tags.value = '';
+    els.content.innerHTML = '';
+    els.preview.innerHTML = '';
+    els.preview.classList.add('hidden');
+    els.content.classList.remove('hidden');
+    els.tabNotes.classList.add('active');
+    els.tabTrash.classList.remove('active');
+    els.trashBar.classList.add('hidden');
+    els.newBtn.classList.remove('hidden');
+    showEditor(null);
+    renderTasks();
+    renderAttachments();
+    renderList();
+    renderChips();
+    updateSelUI();
+    openPane(false);
+    hideToast();
+    closeImageViewer();
+  }
+
+  function showAuthScreen(form) {
+    authState.loggedIn = false;
+    authState.username = '';
+    resetClientState();
+    backupModal.classList.add('hidden');
+    accountModal.classList.add('hidden');
+    clearAuthInputs();
+    authScreen.classList.remove('hidden');
+    showAuthForm(form || 'login');
+  }
+
+  async function onAuthed(username) {
+    authState.loggedIn = true;
+    authState.username = username || '';
+    clearAuthInputs();
+    authScreen.classList.add('hidden');
+    await loadAll();
+    await selectFirstOrNone();
+  }
+
+  $('#toSignupBtn').addEventListener('click', () => showAuthForm('signup'));
+  $('#toRecoverBtn').addEventListener('click', () => showAuthForm('recover'));
+  $('#signupToLoginBtn').addEventListener('click', () => showAuthForm('login'));
+  $('#recoverToLoginBtn').addEventListener('click', () => showAuthForm('login'));
+
+  authForms.login.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('#loginErr').textContent = '';
+    try {
+      const res = await api('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ username: $('#loginUser').value, password: $('#loginPass').value }),
+      });
+      await onAuthed(res.username);
+    } catch (err) {
+      $('#loginErr').textContent = err.message;
+      $('#loginPass').select();
+    }
+  });
+
+  authForms.signup.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = $('#signupErr');
+    err.textContent = '';
+    const pass = $('#signupPass').value;
+    const rec = $('#signupRec').value;
+    if (pass.length < 8) { err.textContent = 'Password must be at least 8 characters.'; return; }
+    if (pass !== $('#signupPassCfm').value) { err.textContent = 'Passwords do not match.'; return; }
+    if (rec.length < 12) { err.textContent = 'Recovery PIN must be at least 12 characters.'; return; }
+    if (rec !== $('#signupRecCfm').value) { err.textContent = 'Recovery PIN does not match.'; return; }
+    if (rec === pass) { err.textContent = 'Recovery PIN must differ from your password.'; return; }
+    try {
+      const res = await api('/api/auth/signup', {
+        method: 'POST',
+        body: JSON.stringify({ username: $('#signupUser').value, password: pass, recoveryPin: rec }),
+      });
+      await onAuthed(res.username);
+      showToast('Account created');
+    } catch (ex) {
+      err.textContent = ex.message;
+    }
+  });
+
+  authForms.recover.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = $('#recErr');
+    err.textContent = '';
+    const newPass = $('#recNewPass').value;
+    if (newPass.length < 8) { err.textContent = 'New password must be at least 8 characters.'; return; }
+    if (newPass !== $('#recNewPassCfm').value) { err.textContent = 'New passwords do not match.'; return; }
+    try {
+      const res = await api('/api/auth/recover', {
+        method: 'POST',
+        body: JSON.stringify({
+          username: $('#recUser').value,
+          recoveryPin: $('#recCodeInput').value,
+          newPassword: newPass,
+        }),
+      });
+      await onAuthed(res.username);
+      showToast('Password reset');
+    } catch (ex) {
+      err.textContent = ex.message;
+    }
+  });
+
+  function openAccountModal() {
+    $('#acctErr').textContent = '';
+    for (const id of ['#acctCurPass', '#acctNewPass', '#acctNewPassCfm', '#acctRec', '#acctRecCfm']) {
+      $(id).value = '';
+    }
+    $('#accountDesc').textContent = 'Signed in as ' + authState.username;
+    accountModal.classList.remove('hidden');
+  }
+
+  $('#accountBtn').addEventListener('click', openAccountModal);
+  $('#closeAccountBtn').addEventListener('click', () => accountModal.classList.add('hidden'));
+  accountModal.addEventListener('click', (e) => {
+    if (e.target === accountModal) accountModal.classList.add('hidden');
+  });
+
+  $('#savePassBtn').addEventListener('click', async () => {
+    const err = $('#acctErr');
+    err.textContent = '';
+    const cur = $('#acctCurPass').value;
+    const next = $('#acctNewPass').value;
+    if (!cur) { err.textContent = 'Enter your current password.'; return; }
+    if (next.length < 8) { err.textContent = 'New password must be at least 8 characters.'; return; }
+    if (next !== $('#acctNewPassCfm').value) { err.textContent = 'New passwords do not match.'; return; }
+    try {
+      await api('/api/auth/password', {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword: cur, newPassword: next }),
+      });
+      accountModal.classList.add('hidden');
+      showToast('Password changed. Other devices were logged out.');
+    } catch (ex) {
+      err.textContent = ex.message;
+    }
+  });
+
+  $('#saveRecBtn').addEventListener('click', async () => {
+    const err = $('#acctErr');
+    err.textContent = '';
+    const cur = $('#acctCurPass').value;
+    const rec = $('#acctRec').value;
+    if (!cur) { err.textContent = 'Enter your current password.'; return; }
+    if (rec.length < 12) { err.textContent = 'Recovery PIN must be at least 12 characters.'; return; }
+    if (rec !== $('#acctRecCfm').value) { err.textContent = 'Recovery PIN does not match.'; return; }
+    if (rec === cur) { err.textContent = 'Recovery PIN must differ from your password.'; return; }
+    try {
+      await api('/api/auth/recovery', {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword: cur, recoveryPin: rec }),
+      });
+      accountModal.classList.add('hidden');
+      showToast('Recovery PIN changed');
+    } catch (ex) {
+      err.textContent = ex.message;
+    }
+  });
+
+  $('#logoutBtn').addEventListener('click', async () => {
+    await flushSave();
+    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    showAuthScreen('login');
+  });
+
+  // ===== Full-screen Image Viewer with Zoom =====
+  const imgModal = $('#imgModal');
+  const imgModalImg = $('#imgModalImg');
+  const imgStage = $('#imgStage');
+  let ivScale = 1, ivX = 0, ivY = 0;
+  let ivDrag = null;
+  let ivPinchDist = 0;
+
+  function applyImgTransform() {
+    imgModalImg.style.transform = 'translate(' + ivX + 'px, ' + ivY + 'px) scale(' + ivScale + ')';
+    $('#zoomPct').textContent = Math.round(ivScale * 100) + '%';
+  }
+  function resetImgZoom() {
+    ivScale = 1; ivX = 0; ivY = 0;
+    applyImgTransform();
+  }
+  function setImgZoom(next) {
+    ivScale = Math.max(0.5, Math.min(6, next));
+    if (ivScale <= 1) { ivX = 0; ivY = 0; }
+    applyImgTransform();
+  }
+  function openImageViewer(url, name) {
+    imgModalImg.src = url;
+    $('#imgModalName').textContent = name || '';
+    resetImgZoom();
+    imgModal.classList.remove('hidden');
+  }
+  function closeImageViewer() {
+    imgModal.classList.add('hidden');
+    imgModalImg.removeAttribute('src');
+    ivDrag = null;
+  }
+
+  $('#imgCloseBtn').addEventListener('click', closeImageViewer);
+  $('#zoomInBtn').addEventListener('click', () => setImgZoom(ivScale + 0.4));
+  $('#zoomOutBtn').addEventListener('click', () => setImgZoom(ivScale - 0.4));
+  $('#zoomResetBtn').addEventListener('click', resetImgZoom);
+  imgStage.addEventListener('click', (e) => {
+    if (e.target === imgStage) closeImageViewer();
+  });
+  imgModalImg.addEventListener('dblclick', () => setImgZoom(ivScale > 1 ? 1 : 2.2));
+  imgStage.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    setImgZoom(ivScale + (e.deltaY < 0 ? 0.25 : -0.25));
+  }, { passive: false });
+
+  imgModalImg.addEventListener('pointerdown', (e) => {
+    if (ivScale <= 1 || e.button !== 0) return;
+    e.preventDefault();
+    ivDrag = { id: e.pointerId, sx: e.clientX - ivX, sy: e.clientY - ivY };
+    imgModalImg.classList.add('dragging');
+    try { imgModalImg.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  imgModalImg.addEventListener('pointermove', (e) => {
+    if (!ivDrag || e.pointerId !== ivDrag.id) return;
+    ivX = e.clientX - ivDrag.sx;
+    ivY = e.clientY - ivDrag.sy;
+    applyImgTransform();
+  });
+  const stopImgDrag = (e) => {
+    if (!ivDrag || e.pointerId !== ivDrag.id) return;
+    imgModalImg.classList.remove('dragging');
+    ivDrag = null;
+  };
+  imgModalImg.addEventListener('pointerup', stopImgDrag);
+  imgModalImg.addEventListener('pointercancel', stopImgDrag);
+
+  imgStage.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 2) {
+      ivDrag = null;
+      ivPinchDist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+    }
+  }, { passive: true });
+  imgStage.addEventListener('touchmove', (e) => {
+    if (e.touches.length === 2 && ivPinchDist) {
+      e.preventDefault();
+      const d = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      setImgZoom(ivScale * (d / ivPinchDist));
+      ivPinchDist = d;
+    }
+  }, { passive: false });
+  imgStage.addEventListener('touchend', () => { ivPinchDist = 0; });
+
+  function toggleTheme() {
+    const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const cur = document.documentElement.dataset.theme || (isDark ? 'dark' : 'light');
+    const next = cur === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('theme', next); } catch (_) {}
+  }
+
+  function saveOnLeave() {
+    if (!saveTimer || !authState.loggedIn) return;
+    const n = current();
+    if (!n || n.deleted) return;
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    fetch('/api/notes/' + n.id, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      keepalive: true,
+      body: JSON.stringify({
+        title: els.title.value,
+        content: getEditorHtml(),
+        tags: els.tags.value,
+        tasks,
+      }),
+    }).catch(() => {});
+  }
+
+  // ---------- events & shortcuts ----------
+  els.title.addEventListener('input', scheduleSave);
+  els.tags.addEventListener('input', scheduleSave);
+  els.content.addEventListener('input', () => { updateCount(); scheduleSave(); });
+  els.newBtn.addEventListener('click', createNote);
+  els.pinBtn.addEventListener('click', togglePin);
+  els.trashBtn.addEventListener('click', () => setDeleted(true));
+  els.restoreBtn.addEventListener('click', () => setDeleted(false));
+  els.purgeBtn.addEventListener('click', purgeNote);
+  els.emptyTrashBtn.addEventListener('click', emptyTrash);
+  els.exportBtn.addEventListener('click', exportNote);
+  els.previewBtn.addEventListener('click', () => setPreview(!previewOn));
+  els.themeBtn.addEventListener('click', toggleTheme);
+  els.selectBtn.addEventListener('click', () => setSelectMode(!selectMode));
+  els.selAllBtn.addEventListener('click', selectAll);
+  els.bulkDelBtn.addEventListener('click', () => bulk(view === 'trash' ? 'purge' : 'trash'));
+  els.bulkRestoreBtn.addEventListener('click', () => bulk('restore'));
+  els.backBtn.addEventListener('click', async () => {
+    await flushSave();
+    openPane(false);
+  });
+  els.tabNotes.addEventListener('click', () => { if (view !== 'notes') switchView('notes'); });
+  els.tabTrash.addEventListener('click', () => { if (view !== 'trash') switchView('trash'); });
+  els.search.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(async () => {
+      await flushSave();
+      try { await loadNotes(); } catch (e) { console.error(e); }
+    }, 250);
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (!imgModal.classList.contains('hidden')) { closeImageViewer(); return; }
+      if (!backupModal.classList.contains('hidden')) { backupModal.classList.add('hidden'); return; }
+      if (!accountModal.classList.contains('hidden')) { accountModal.classList.add('hidden'); return; }
+    }
+    if (!authState.loggedIn) return;
+
+    const mod = e.ctrlKey || e.metaKey;
+    const key = e.key.toLowerCase();
+
+    if (mod && key === 's') {
+      e.preventDefault();
+      flushSave();
+    } else if (mod && key === 'p') {
+      e.preventDefault();
+      if (current()) setPreview(!previewOn);
+    } else if (mod && key === 'k') {
+      e.preventDefault();
+      els.search.focus();
+      els.search.select();
+    } else if ((e.altKey && !mod && key === 'n') || (mod && key === 'n')) {
+      e.preventDefault();
+      createNote();
+    } else if (mod && els.content.contains(document.activeElement)) {
+      if (key === 'b') { e.preventDefault(); applyFormat('bold'); }
+      else if (key === 'i') { e.preventDefault(); applyFormat('italic'); }
+    }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') saveOnLeave();
+  });
+  window.addEventListener('pagehide', saveOnLeave);
+  window.addEventListener('beforeunload', (e) => {
+    if (saveTimer && authState.loggedIn) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  // ---------- start ----------
+  (async function init() {
+    try {
+      const st = await api('/api/auth/status');
+      authState.allowSignup = st.allowSignup !== false;
+      if (!st.loggedIn) {
+        showAuthScreen('login');
+        return;
+      }
+      authState.loggedIn = true;
+      authState.username = st.username || '';
+      await loadAll();
+      await selectFirstOrNone();
+    } catch (e) {
+      if (e.message !== 'Locked') {
+        els.empty.textContent = 'Could not load notes: ' + e.message;
+      }
+    }
+  })();
+</script>
+</body>
+</html>
