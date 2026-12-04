@@ -2,3 +2,5 @@ node_modules
 notes.db
 notes.db-shm
 notes.db-wal
+.env
+turso-secrets.txt
