@@ -10,7 +10,7 @@ const PORT = process.env.PORT || 3000;
 const ALLOW_SIGNUP = process.env.ALLOW_SIGNUP !== '0';
 const COOKIE_SECURE = process.env.COOKIE_SECURE === '1';
 
-const db = new Database(path.join(__dirname, 'notes.db'));
+const db = new Database(process.env.DB_PATH || path.join(__dirname, 'notes.db'));
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 
