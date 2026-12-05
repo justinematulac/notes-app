@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "Notes",
+  "short_name": "Notes",
+  "description": "A simple notes app",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f7f7f5",
+  "theme_color": "#ffffff",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1a1c20" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <title>Notes</title>
 <style>
   :root {
@@ -537,6 +541,7 @@ textarea.title { display: block; resize: none; overflow: hidden; line-height: 1.
   </div>
 </div>
 
+<script src="/offline-store.js"></script>
 <script>
   // ---------- theme (applied right away) ----------
   try {
@@ -570,13 +575,21 @@ textarea.title { display: block; resize: none; overflow: hidden; line-height: 1.
   let saveTimer = null;
   let searchTimer = null;
   let authState = { loggedIn: false, username: '', allowSignup: true };
+  let offlineMode = !navigator.onLine;
 
   // ---------- helpers ----------
   async function api(url, options = {}) {
-    const res = await fetch(url, {
-      headers: { 'Content-Type': 'application/json' },
-      ...options,
-    });
+    let res;
+    try {
+      res = await fetch(url, {
+        headers: { 'Content-Type': 'application/json' },
+        ...options,
+      });
+    } catch (e) {
+      if (e.name !== 'TypeError' || !authState.username) throw e;
+      return offlineApi(url, options);
+    }
+    offlineMode = false;
     if (res.status === 401 && !url.startsWith('/api/auth/')) {
       showAuthScreen('login');
       throw new Error('Locked');
@@ -592,7 +605,234 @@ textarea.title { display: block; resize: none; overflow: hidden; line-height: 1.
       try { msg = (await res.json()).error || msg; } catch (_) {}
       throw new Error(msg);
     }
-    return res.status === 204 ? null : res.json();
+    const data = res.status === 204 ? null : await res.json();
+    if (authState.username) await cacheApiResult(url, options, data);
+    return data;
+  }
+
+  function offlineStatus() {
+    offlineMode = true;
+    els.status.textContent = 'Offline · changes will sync when connected';
+  }
+
+  function normalizeOfflineTags(value) {
+    if (typeof value !== 'string') return '';
+    const seen = new Set();
+    for (const raw of value.split(',')) {
+      const tag = raw.trim().toLowerCase().replace(/\s+/g, '-').slice(0, 30);
+      if (tag) seen.add(tag);
+      if (seen.size >= 10) break;
+    }
+    return [...seen].join(',');
+  }
+
+  async function cacheApiResult(url, options, data) {
+    const body = options.body ? JSON.parse(options.body) : {};
+    const path = new URL(url, location.origin).pathname;
+    if (path === '/api/notes' && Array.isArray(data)) {
+      await OfflineStore.mergeNotes(authState.username, data);
+    } else if (path === '/api/notes' && data && data.id) {
+      await OfflineStore.putNote(authState.username, data);
+    } else if (/^\/api\/notes\/\d+$/.test(path) && data && data.id) {
+      await OfflineStore.putNote(authState.username, data);
+    } else if (/^\/api\/notes\/\d+$/.test(path) && options.method === 'DELETE') {
+      await OfflineStore.deleteNote(authState.username, Number(path.split('/').pop()));
+    } else if (path === '/api/notes/bulk' && options.method === 'POST') {
+      const saved = await OfflineStore.getNotes(authState.username);
+      for (const note of saved.filter((item) => body.ids.includes(item.id))) {
+        if (body.action === 'purge') {
+          await OfflineStore.deleteNote(authState.username, note.id);
+        } else {
+          await OfflineStore.putNote(authState.username, {
+            ...note,
+            deleted: body.action === 'trash' ? 1 : 0,
+            deleted_at: body.action === 'trash' ? new Date().toISOString() : null,
+            updated_at: new Date().toISOString(),
+          });
+        }
+      }
+    } else if (path === '/api/trash' && options.method === 'DELETE') {
+      const saved = await OfflineStore.getNotes(authState.username);
+      for (const note of saved.filter((item) => item.deleted)) {
+        await OfflineStore.deleteNote(authState.username, note.id);
+      }
+    }
+  }
+
+  async function offlineApi(url, options) {
+    offlineStatus();
+    const user = authState.username;
+    const method = options.method || 'GET';
+    const body = options.body ? JSON.parse(options.body) : {};
+    const parsed = new URL(url, location.origin);
+    const saved = await OfflineStore.getNotes(user);
+
+    if (method === 'GET' && parsed.pathname === '/api/notes') {
+      const trash = parsed.searchParams.get('view') === 'trash';
+      const tag = parsed.searchParams.get('tag');
+      const query = (parsed.searchParams.get('q') || '').toLowerCase();
+      return saved.filter((n) => Boolean(n.deleted) === trash)
+        .filter((n) => !tag || (n.tags || '').split(',').includes(tag))
+        .filter((n) => !query || [n.title, n.content, n.tags, n.tasks]
+          .join(' ').toLowerCase().includes(query));
+    }
+    if (method === 'GET' && parsed.pathname === '/api/tags') {
+      const counts = {};
+      for (const n of saved.filter((item) => !item.deleted)) {
+        for (const tag of (n.tags || '').split(',').filter(Boolean)) {
+          counts[tag] = (counts[tag] || 0) + 1;
+        }
+      }
+      return Object.entries(counts).map(([tag, count]) => ({ tag, count }))
+        .sort((a, b) => a.tag.localeCompare(b.tag));
+    }
+    if (method === 'POST' && parsed.pathname === '/api/notes') {
+      const note = {
+        id: OfflineStore.nextLocalId(),
+        title: body.title || '',
+        content: body.content || '',
+        tags: normalizeOfflineTags(body.tags),
+        tasks: '[]',
+        pinned: 0,
+        deleted: 0,
+        deleted_at: null,
+        position: 0,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      await OfflineStore.putNote(user, note);
+      await OfflineStore.enqueue(user, { type: 'create', note });
+      return note;
+    }
+
+    const noteMatch = parsed.pathname.match(/^\/api\/notes\/(-?\d+)$/);
+    if (noteMatch) {
+      const id = Number(noteMatch[1]);
+      const note = saved.find((item) => item.id === id);
+      if (method === 'PUT' && note) {
+        const changes = { ...body };
+        if (typeof changes.tags === 'string') changes.tags = normalizeOfflineTags(changes.tags);
+        if (Array.isArray(changes.tasks)) changes.tasks = JSON.stringify(changes.tasks);
+        const updated = { ...note, ...changes, updated_at: new Date().toISOString() };
+        await OfflineStore.putNote(user, updated);
+        await OfflineStore.enqueue(user, { type: 'update', note: updated });
+        return updated;
+      }
+      if (method === 'DELETE' && note) {
+        await OfflineStore.deleteNote(user, id);
+        await OfflineStore.enqueue(user, { type: 'delete', id });
+        return null;
+      }
+    }
+
+    if (method === 'POST' && parsed.pathname === '/api/notes/bulk') {
+      const matching = saved.filter((note) => body.ids.includes(note.id));
+      for (const note of matching) {
+        if (body.action === 'purge') {
+          await OfflineStore.deleteNote(user, note.id);
+          await OfflineStore.enqueue(user, { type: 'delete', id: note.id });
+        } else {
+          const updated = {
+            ...note,
+            deleted: body.action === 'trash' ? 1 : 0,
+            deleted_at: body.action === 'trash' ? new Date().toISOString() : null,
+            updated_at: new Date().toISOString(),
+          };
+          await OfflineStore.putNote(user, updated);
+          await OfflineStore.enqueue(user, { type: 'update', note: updated });
+        }
+      }
+      return { ok: true, count: matching.length };
+    }
+
+    if (method === 'DELETE' && parsed.pathname === '/api/trash') {
+      const trashed = saved.filter((note) => note.deleted);
+      for (const note of trashed) {
+        await OfflineStore.deleteNote(user, note.id);
+        await OfflineStore.enqueue(user, { type: 'delete', id: note.id });
+      }
+      return null;
+    }
+
+    if (method === 'POST' && parsed.pathname === '/api/notes/reorder') {
+      const byId = new Map(saved.map((note) => [note.id, note]));
+      for (const [index, id] of body.ids.entries()) {
+        const note = byId.get(id);
+        if (note) await OfflineStore.putNote(user, { ...note, position: index + 1 });
+      }
+      await OfflineStore.enqueue(user, { type: 'reorder', ids: body.ids });
+      return { ok: true };
+    }
+
+    throw new Error('This action is unavailable offline.');
+  }
+
+  async function syncOfflineChanges() {
+    if (!authState.username || !navigator.onLine) return;
+    const queue = await OfflineStore.getQueue(authState.username);
+    const idMap = new Map();
+    for (const item of queue) {
+      let response;
+      if (item.type === 'create') {
+        response = await fetch('/api/notes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(item.note),
+        });
+        if (!response.ok) throw new Error('Could not sync a new note.');
+        let remote = await response.json();
+        const localId = item.note.id;
+        idMap.set(localId, remote.id);
+        await OfflineStore.remapNoteId(authState.username, localId, remote.id);
+        await OfflineStore.removeQueueItem(item.queueId);
+        await OfflineStore.putNote(authState.username, remote);
+        response = await fetch('/api/notes/' + remote.id, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(item.note),
+        });
+        if (!response.ok) {
+          await OfflineStore.enqueue(authState.username, {
+            type: 'update',
+            note: { ...item.note, id: remote.id },
+          });
+          throw new Error('Could not finish syncing a new note.');
+        }
+        remote = await response.json();
+        await OfflineStore.putNote(authState.username, remote);
+        if (activeId === localId) {
+          activeId = remote.id;
+          showEditor(remote);
+        }
+      } else if (item.type === 'update') {
+        const id = idMap.get(item.note.id) || item.note.id;
+        if (id < 0) throw new Error('A note is waiting for its create operation.');
+        response = await fetch('/api/notes/' + id, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(item.note),
+        });
+        if (!response.ok) throw new Error('Could not sync note changes.');
+        await OfflineStore.putNote(authState.username, await response.json());
+      } else if (item.type === 'delete') {
+        const id = idMap.get(item.id) || item.id;
+        if (id < 0) {
+          await OfflineStore.removeQueueItem(item.queueId);
+          continue;
+        }
+        response = await fetch('/api/notes/' + id, { method: 'DELETE' });
+        if (!response.ok && response.status !== 404) throw new Error('Could not sync a deleted note.');
+        await OfflineStore.deleteNote(authState.username, id);
+      } else if (item.type === 'reorder') {
+        response = await fetch('/api/notes/reorder', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids: item.ids.map((id) => idMap.get(id) || id).filter((id) => id > 0) }),
+        });
+        if (!response.ok) throw new Error('Could not sync note order.');
+      }
+      await OfflineStore.removeQueueItem(item.queueId);
+    }
   }
 
   const current = () => notes.find((n) => n.id === activeId);
@@ -883,7 +1123,9 @@ textarea.title { display: block; resize: none; overflow: hidden; line-height: 1.
     els.restoreBtn.classList.toggle('hidden', !inTrash);
     els.purgeBtn.classList.toggle('hidden', !inTrash);
 
-    els.status.textContent = inTrash ? 'In trash' : 'Saved';
+    els.status.textContent = offlineMode
+      ? 'Offline · changes will sync when connected'
+      : inTrash ? 'In trash' : 'Saved';
     setExtrasLocked(inTrash);
     tasks = parseTasks(note.tasks);
     renderTasks();
@@ -1011,7 +1253,11 @@ textarea.title { display: block; resize: none; overflow: hidden; line-height: 1.
       upsert(updated); sortNotes();
       renderList();
       loadTags().catch(() => {});
-      if (id === activeId && !saveTimer) els.status.textContent = 'Saved';
+      if (id === activeId && !saveTimer) {
+        els.status.textContent = offlineMode
+          ? 'Offline · changes will sync when connected'
+          : 'Saved';
+      }
     } catch (e) {
       els.status.textContent = 'Save failed: ' + e.message;
     }
@@ -2049,8 +2295,14 @@ textarea.title { display: block; resize: none; overflow: hidden; line-height: 1.
   async function onAuthed(username) {
     authState.loggedIn = true;
     authState.username = username || '';
+    OfflineStore.rememberUser(authState.username);
     clearAuthInputs();
     authScreen.classList.add('hidden');
+    try {
+      await syncOfflineChanges();
+    } catch (e) {
+      els.status.textContent = 'Some offline changes could not sync: ' + e.message;
+    }
     await loadAll();
     await selectFirstOrNone();
   }
@@ -2180,6 +2432,8 @@ textarea.title { display: block; resize: none; overflow: hidden; line-height: 1.
   $('#logoutBtn').addEventListener('click', async () => {
     await flushSave();
     await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    OfflineStore.forgetUser();
+    authState = { loggedIn: false, username: '', allowSignup: authState.allowSignup };
     showAuthScreen('login');
   });
 
@@ -2286,17 +2540,46 @@ textarea.title { display: block; resize: none; overflow: hidden; line-height: 1.
     if (!n || n.deleted) return;
     clearTimeout(saveTimer);
     saveTimer = null;
+    const body = {
+      title: els.title.value,
+      content: getEditorHtml(),
+      tags: els.tags.value,
+      tasks,
+    };
+    const saveLocally = async () => {
+      const updated = { ...n, ...body, updated_at: new Date().toISOString() };
+      await OfflineStore.putNote(authState.username, updated);
+      if (offlineMode || !navigator.onLine) {
+        await OfflineStore.enqueue(authState.username, { type: 'update', note: updated });
+      }
+    };
+    if (offlineMode || !navigator.onLine || n.id < 0) {
+      saveLocally().catch((error) => console.error('Could not save offline draft:', error));
+      return;
+    }
     fetch('/api/notes/' + n.id, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       keepalive: true,
-      body: JSON.stringify({
-        title: els.title.value,
-        content: getEditorHtml(),
-        tags: els.tags.value,
-        tasks,
-      }),
-    }).catch(() => {});
+      body: JSON.stringify(body),
+    }).then(async (response) => {
+      if (response.ok) {
+        const updated = await response.json();
+        await OfflineStore.putNote(authState.username, updated);
+      } else if (response.status >= 500) {
+        offlineStatus();
+        await saveLocally();
+      } else {
+        console.error('Could not save note before leaving: HTTP ' + response.status);
+      }
+    }).catch(async (error) => {
+      if (error.name === 'TypeError') {
+        offlineStatus();
+        await saveLocally();
+      } else {
+        console.error('Could not save note before leaving:', error);
+      }
+    });
   }
 
   // ---------- events & shortcuts ----------
@@ -2444,6 +2727,26 @@ textarea.title { display: block; resize: none; overflow: hidden; line-height: 1.
     }).observe(toolbarEl);
   }
   // ---------- start ----------
+  window.addEventListener('online', async () => {
+    offlineMode = false;
+    if (!authState.loggedIn) return;
+    try {
+      await syncOfflineChanges();
+      await loadAll();
+      if (activeId !== null) {
+        const note = notes.find((item) => item.id === activeId);
+        if (note) showEditor(note);
+      }
+    } catch (e) {
+      els.status.textContent = 'Sync is waiting: ' + e.message;
+    }
+  });
+
+  window.addEventListener('offline', () => {
+    offlineMode = true;
+    if (authState.loggedIn) offlineStatus();
+  });
+
   (async function init() {
     try {
       const st = await api('/api/auth/status');
@@ -2454,14 +2757,37 @@ textarea.title { display: block; resize: none; overflow: hidden; line-height: 1.
       }
       authState.loggedIn = true;
       authState.username = st.username || '';
+      OfflineStore.rememberUser(authState.username);
+      await syncOfflineChanges();
       await loadAll();
       await selectFirstOrNone();
     } catch (e) {
-      if (e.message !== 'Locked') {
-        els.empty.textContent = 'Could not load notes: ' + e.message;
+      const rememberedUser = OfflineStore.getRememberedUser();
+      if (rememberedUser) {
+        authState.loggedIn = true;
+        authState.username = rememberedUser;
+        offlineMode = true;
+        authScreen.classList.add('hidden');
+        try {
+          await loadAll();
+          await selectFirstOrNone();
+          offlineStatus();
+        } catch (storageError) {
+          els.empty.textContent = 'Could not open offline notes: ' + storageError.message;
+        }
+      } else if (e.message !== 'Locked') {
+        showAuthScreen('login');
+        $('#loginErr').textContent = 'Connect to the internet to sign in for the first time.';
       }
     }
   })();
+</script>
+<script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/service-worker.js').catch((error) => {
+      console.error('Service worker registration failed:', error);
+    });
+  }
 </script>
 </body>
 </html>
