@@ -331,6 +331,19 @@ textarea.title { display: block; resize: none; overflow: hidden; line-height: 1.
   .img-viewer-bar .btn { padding: 10px 14px; }
   #zoomInBtn, #zoomOutBtn { display: none; }
 }
+/* ===== Phone width fix ===== */
+@media (max-width: 720px) {
+  html, body { max-width: 100%; overflow-x: hidden; }
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .sidebar, .main, .editor { min-width: 0; max-width: 100%; }
+  .editor { overflow-x: hidden; }
+  .toolbar, .fmt-bar, .extras, .title, .tags-input, .content, .preview, .count {
+    min-width: 0; max-width: 100%;
+  }
+  .content, .preview, .title, .tags-input { overflow-wrap: anywhere; word-break: break-word; }
+  .toolbar { gap: 4px; padding: 8px; }
+  .toolbar .btn { padding: 9px 10px; font-size: 13px; }
+}
 </style>
 </head>
 <body>
