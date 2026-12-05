@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a1c20" media="(prefers-color-scheme: dark)">
 <title>Notes</title>
 <style>
   :root {
@@ -267,6 +269,68 @@
   .img-viewer-stage { flex: 1; overflow: hidden; display: flex; align-items: center; justify-content: center; touch-action: none; user-select: none; }
   .img-viewer-stage img { max-width: 92vw; max-height: 84vh; object-fit: contain; transform-origin: center center; transition: transform .05s linear; cursor: grab; }
   .img-viewer-stage img.dragging { cursor: grabbing; transition: none; }
+  /* ===== Phone typing fix ===== */
+@media (max-width: 720px) {
+  html, body { overflow: hidden; overscroll-behavior: none; }
+  .app {
+    position: fixed; left: 0; right: 0;
+    top: var(--app-top, 0px);
+    height: var(--app-h, 100dvh);
+  }
+  body.show-editor .main { height: 100%; }
+  .editor {
+    overflow-y: auto; -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+  .editor > * { flex-shrink: 0; }
+  .toolbar { position: sticky; top: 0; z-index: 5; }
+  .extras { max-height: none; overflow: visible; }
+  .content {
+    flex: 0 0 auto; overflow: visible;
+    min-height: 40vh; padding-bottom: 120px;
+  }
+  .preview { flex: 0 0 auto; overflow: visible; padding-bottom: 120px; }
+  .count { position: sticky; bottom: 0; z-index: 4; }
+  .lock-screen, .modal-backdrop {
+    top: var(--app-top, 0px); bottom: auto;
+    height: var(--app-h, 100dvh);
+    overflow-y: auto; align-items: safe center;
+  }
+}
+/* ===== Mobile friendly pass ===== */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+button, select, .tab, .chip, .item, .fmt-btn, .task-del, .att-del, .item-del {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+textarea.title { display: block; resize: none; overflow: hidden; line-height: 1.25; }
+
+@media (max-width: 720px) {
+  .tab { padding: 11px 8px; }
+  .chip { padding: 7px 14px; font-size: 14px; }
+  .sel-bar .btn { padding: 9px 12px; }
+  .sort-bar select { padding: 10px 12px; }
+  .item { padding: 14px 52px 14px 14px; }
+  .item-del { width: 40px; height: 40px; top: 8px; right: 6px; font-size: 18px; }
+
+  .toolbar { position: sticky; top: 0; z-index: 5; flex-wrap: nowrap; overflow-x: auto; gap: 6px; padding: 8px 10px; scrollbar-width: none; }
+  .toolbar::-webkit-scrollbar { display: none; }
+  .toolbar .btn { flex-shrink: 0; white-space: nowrap; padding: 9px 12px; }
+  .status { flex: 1 1 40px; min-width: 40px; margin-right: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .fmt-bar { position: sticky; top: var(--tb-h, 56px); z-index: 4; background: var(--panel); padding-top: 8px; padding-bottom: 8px; }
+  .fmt-btn { padding: 9px 14px; font-size: 14px; }
+
+  .task { gap: 8px; padding: 6px 0; }
+  .task input[type="checkbox"] { width: 24px; height: 24px; }
+  .task-del { padding: 10px 11px; }
+  .att-del { width: 34px; height: 34px; }
+  .att-name { padding-right: 40px; }
+
+  .img-viewer-bar { padding: 8px 10px; gap: 6px; }
+  .img-viewer-bar .btn { padding: 10px 14px; }
+  #zoomInBtn, #zoomOutBtn { display: none; }
+}
 </style>
 </head>
 <body>
@@ -364,13 +428,14 @@
         <button id="backBtn" class="btn back-btn" type="button">← Back</button>
         <span id="status" class="status"></span>
         <button id="previewBtn" class="btn" type="button" title="Toggle Preview (Ctrl/Cmd+P)">Preview</button>
-        <button id="exportBtn" class="btn" type="button">Export</button>
+        
         <button id="pinBtn" class="btn" type="button">Pin</button>
         <button id="trashBtn" class="btn danger" type="button">Delete</button>
         <button id="restoreBtn" class="btn hidden" type="button">Restore</button>
         <button id="purgeBtn" class="btn danger hidden" type="button">Delete forever</button>
+                <button id="exportBtn" class="btn" type="button">Export</button>
       </div>
-      <input id="title" class="title" type="text" placeholder="Title" maxlength="200">
+      <textarea id="title" class="title" rows="1" placeholder="Title" maxlength="200" enterkeyhint="next"></textarea>
       <input id="tags" class="tags-input" type="text" placeholder="Add tags (separate with commas)" maxlength="300">
       <div id="extras" class="extras">
         <div id="taskList"></div>
@@ -521,6 +586,7 @@
 
   function openPane(on) {
     document.body.classList.toggle('show-editor', on);
+    if (on) requestAnimationFrame(fitTitle);
   }
 
   function upsert(note) {
@@ -791,7 +857,7 @@
     if (!has) return;
 
     const inTrash = !!note.deleted;
-    els.title.value = note.title;
+    els.title.value = note.title; fitTitle();
     els.tags.value = note.tags.split(',').filter(Boolean).join(', ');
     els.content.innerHTML = toEditorHtml(note.content);
     els.content.contentEditable = inTrash ? 'false' : 'true';
@@ -2288,7 +2354,82 @@
   window.addEventListener('beforeunload', (e) => {
     if (saveTimer && authState.loggedIn) { e.preventDefault(); e.returnValue = ''; }
   });
+  // ===== Phone typing fix: keyboard-aware height + keep the cursor visible =====
+  const vv = window.visualViewport;
+  const phoneQ = window.matchMedia('(max-width: 720px)');
 
+  function ensureCaretVisible() {
+    if (document.activeElement !== els.content) return;
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return;
+    const range = sel.getRangeAt(0).cloneRange();
+    range.collapse(false);
+    let rect = range.getClientRects()[0];
+    if (!rect || (!rect.height && !rect.top)) {
+      const node = range.startContainer.nodeType === 1
+        ? range.startContainer : range.startContainer.parentElement;
+      rect = node ? node.getBoundingClientRect() : null;
+    }
+    if (!rect || rect.height > 140) return;
+    const phone = phoneQ.matches;
+    const scroller = phone ? els.editor : els.content;
+    const sr = scroller.getBoundingClientRect();
+    const toolbar = els.editor.querySelector('.toolbar');
+    const viewBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+    const bottom = Math.min(sr.bottom, viewBottom) - (phone ? els.count.offsetHeight : 0) - 24;
+    const top = sr.top + (phone && toolbar ? toolbar.offsetHeight + els.fmtBar.offsetHeight : 0) + 12;
+    if (rect.bottom > bottom) scroller.scrollTop += rect.bottom - bottom;
+    else if (rect.top < top) scroller.scrollTop -= top - rect.top;
+  }
+
+  function syncViewport() {
+    const root = document.documentElement;
+    if (vv && phoneQ.matches) {
+      root.style.setProperty('--app-h', vv.height + 'px');
+      root.style.setProperty('--app-top', vv.offsetTop + 'px');
+    } else {
+      root.style.removeProperty('--app-h');
+      root.style.removeProperty('--app-top');
+    }
+    requestAnimationFrame(ensureCaretVisible);
+  }
+
+  if (vv) {
+    vv.addEventListener('resize', syncViewport);
+    vv.addEventListener('scroll', syncViewport);
+  }
+  phoneQ.addEventListener('change', syncViewport);
+  syncViewport();
+
+  els.content.addEventListener('input', () => requestAnimationFrame(ensureCaretVisible));
+  els.content.addEventListener('keyup', () => requestAnimationFrame(ensureCaretVisible));
+  els.content.addEventListener('focus', () => setTimeout(ensureCaretVisible, 350));
+  els.content.addEventListener('click', () => setTimeout(ensureCaretVisible, 50));
+    // ===== Mobile friendly pass =====
+  function fitTitle() {
+    const t = els.title;
+    if (!t.offsetParent) return;   // hidden (the list screen on a phone)
+    t.style.height = 'auto';
+    t.style.height = t.scrollHeight + 'px';
+  }
+  els.title.addEventListener('input', () => {
+    if (els.title.value.includes('\n')) {
+      els.title.value = els.title.value.replace(/\s*\n+\s*/g, ' ');
+    }
+    fitTitle();
+  });
+  els.title.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); els.content.focus(); }
+  });
+  window.addEventListener('resize', fitTitle);
+
+  // Keep the sticky format bar directly under the toolbar
+  const toolbarEl = els.editor.querySelector('.toolbar');
+  if (window.ResizeObserver && toolbarEl) {
+    new ResizeObserver(() => {
+      document.documentElement.style.setProperty('--tb-h', toolbarEl.offsetHeight + 'px');
+    }).observe(toolbarEl);
+  }
   // ---------- start ----------
   (async function init() {
     try {
